@@ -47,7 +47,14 @@ class FirestoreDriver {
     private val _notifications = mutableStateMapOf<String, Notification>()
     // Raw notification documents, kept so notifications can be rebuilt once users and campsites have loaded.
     private val _notification_docs = mutableMapOf<String, Map<String, Any>>()
-    //private val _lotteries = mutableMapOf<String, Lottery>()
+    // Name: Arham Ahmed
+    // The lottery lines below were written with help from Anthropic, Claude (Claude Code), "Save and load owner lottery listings in Firestore", 2026-11-26
+    // Lotteries (US 02.04.01, 02.04.02, 02.04.03, 02.04.06). Lottery has no owner field, so the owner of each
+    // lottery is kept in _lottery_owner_uids, the same way _user_owned_campsite_uids works for campsites.
+    private val _lotteries = mutableStateMapOf<String, Lottery>()
+    private val _lottery_owner_uids = mutableStateMapOf<String, String>()
+    // Raw lottery documents, kept so lotteries can be rebuilt once their campsites have loaded.
+    private val _lottery_docs = mutableMapOf<String, Map<String, Any>>()
 
     val reservations: Map<String, Reservation> get() = _reservations
     val campsites: Map<String, Campsite> get() = _campsites
@@ -55,7 +62,7 @@ class FirestoreDriver {
     val owners: Map<String, CampsiteOwner> get() = _owners
     val admins: Map<String, Admin> get() = _admins
     val notifications: Map<String, Notification> get() = _notifications
-    // val lotteries: Map<String, Lottery> get() = _lotteries
+    val lotteries: Map<String, Lottery> get() = _lotteries
 
     val db = Firebase.firestore
     // private val auth = FirebaseAuth.getInstance().signInAnonymously()
@@ -66,6 +73,11 @@ class FirestoreDriver {
     private val admins_ref = db.collection("admins")
     private val notifications_ref = db.collection("notifications")
     private val lotteries_ref = db.collection("lotteries")
+    // Store lottery offers and update the screen when they change.
+    private val _lotteryOffers = mutableStateMapOf<String, Map<String, Any>>()
+    val lotteryOffers: Map<String, Map<String, Any>> get() = _lotteryOffers
+    // Stores offers for entrants who win a lottery.
+    private val lottery_offers_ref = db.collection("lottery_offers")
 
     // Name: Devesh Darji
     // The following function / lines of code were generated / modified by Google Gemini Neon Model.
@@ -92,6 +104,18 @@ class FirestoreDriver {
      *
      */
     init {
+        // Load lottery offers from Firebase.
+        lottery_offers_ref.addSnapshotListener {snapshot, error ->
+            if (error != null){
+                return@addSnapshotListener
+            }
+            // Update the list with the latest offers.
+            _lotteryOffers.clear()
+            snapshot?.documents?.forEach{document ->
+                val data = document.data ?: return@forEach
+                _lotteryOffers[document.id] = data
+            }
+        }
         //Tasks.await(auth.signInAnonymously())
 
 
@@ -202,7 +226,6 @@ class FirestoreDriver {
                             reviews[uid] = review
                         }
                     }
-
                     _campsites[document.id] = Campsite(
                         UID = document.id,
                         name = campsite["name"] as String,
@@ -227,6 +250,22 @@ class FirestoreDriver {
                 }
             }
             rebuildNotifications()
+            rebuildLotteries()
+        }
+
+        // Name: Arham Ahmed
+        // Written with help from Anthropic, Claude (Claude Code), "Save and load owner lottery listings in Firestore", 2026-11-26
+        // Loads lotteries (US 02.04.01, US 02.04.02, US 02.04.03, US 02.04.06).
+        lotteries_ref.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                return@addSnapshotListener
+            }
+            _lottery_docs.clear()
+            snapshot?.documents?.forEach { document ->
+                val data = document.data ?: return@forEach
+                _lottery_docs[document.id] = data
+            }
+            rebuildLotteries()
         }
 
         // Loads notifications (US 01.03.01, US 01.03.02, US 02.10.01, US 02.10.02).
@@ -262,11 +301,14 @@ class FirestoreDriver {
                         campsite =       campsite,
                         entrant =        entrant,
                         guest_count =    (reservation["guest_count"] as Long).toInt(),
-                        beginning_date = reservation["beginning_date"] as String,
-                        end_date = reservation["end_date"] as String,
-                        reservation_state = ReservationState.entries.find {
-                            it.name == reservation["reservation_state"]
-                        } ?: ReservationState.NEW
+                        // Skip reservations with missing dates.
+                        beginning_date = reservation["beginning_date"] as? String ?: return@forEach,
+                        end_date = reservation["end_date"] as? String ?: return@forEach,
+                          reservation_state = ReservationState.entries.find {
+                              it.name == reservation["reservation_state"]
+                          } ?: ReservationState.NEW
+
+
                     )
                 }
             }
@@ -289,6 +331,131 @@ class FirestoreDriver {
             "reservation_state" to reservation.getState())
         return reservations_ref.document(UID).set(firestore_format)
     }
+
+    /**
+     * Save a lottery offer for a winning entrant.
+     * Prevents duplicate offers.
+     *
+     * @param lottery The lottery that was drawn.
+     * @param entrant The winning entrant.
+     * @return The firebase task for saving the offer
+     */
+    fun saveLotteryOffer(lottery: Lottery, entrant: Entrant): Task<Void> {
+        // Create a unique ID for each offer.
+        val offerUID = "${lottery.UID}_${entrant.UID}"
+        // Store the lottery offer information.
+        val offer = mapOf(
+            "lottery" to lottery.UID,
+            "entrant" to entrant.UID,
+            "campsites" to lottery.campsites_list.map { it.UID },
+            "status" to "PENDING"
+        )
+
+        // Save the offer without replacing an existing offer.
+        val ref = lottery_offers_ref.document(offerUID)
+
+        return db.runTransaction<Void> { transaction ->
+            if (!transaction.get(ref).exists()) {
+                transaction.set(ref, offer)
+            }
+            null
+        }
+    }
+
+    /**
+     * Draws lottery winners and saves their offers in Firebase
+     *
+     * @param lottery the lottery to draw winners from
+     * @return The combined Firebase task for saving the offers.
+     */
+    fun drawLotteryAndSaveOffers(lottery: Lottery): Task<Void> {
+
+        // Make sure the lottery has a saved ID.
+        require(lottery.UID.isNotBlank())
+
+        // Get the winning entrants.
+        val winners = lottery.drawWinners()
+
+        // Save an offer for each winner.
+        val tasks = winners.map { entrant ->
+            saveLotteryOffer(lottery, entrant)
+        }
+
+        return Tasks.whenAll(tasks)
+    }
+
+    /**
+     * Allows an entrant to decline their pending lottery offer.
+     *
+     * @param offerUID the unique ID of the lottery offer.
+     * @return The Firebase task for updating the offer status.
+     */
+    fun declineLotteryOffer(offerUID: String): Task<Void> {
+
+        // Get the current entrant's ID.
+        val uid = current_user_uid
+            ?: return Tasks.forException(
+                IllegalStateException("User is not signed in")
+            )
+
+        val ref = lottery_offers_ref.document(offerUID)
+
+        return db.runTransaction<Void> { transaction ->
+
+            val offer = transaction.get(ref)
+
+            // Check that the offer belongs to this entrant.
+            require(offer.exists())
+            require(offer.getString("entrant") == uid)
+
+            // Check that the offer is still pending.
+            require(offer.getString("status") == "PENDING")
+
+            // Mark the offer as declined.
+            transaction.update(ref, "status", "DECLINED")
+
+            null
+        }
+    }
+
+
+    /**
+     * US 01.04.03: Decline an unconfirmed reservation.
+     * Only the entrant who owns the reservation can decline it.
+     */
+    fun declineReservation(reservationUID: String): Task<Void> {
+        val entrantUID = current_user_uid
+            ?: return Tasks.forException(
+                IllegalStateException("User is not signed in")
+            )
+
+        val ref = reservations_ref.document(reservationUID)
+
+        return db.runTransaction<Void> { transaction ->
+            val document = transaction.get(ref)
+
+            require(document.exists()) {
+                "Reservation not found"
+            }
+
+            require(document.getString("entrant") == entrantUID) {
+                "This reservation does not belong to you"
+            }
+
+            require(document.getString("reservation_state") == "NEW") {
+                "This reservation cannot be declined"
+            }
+
+            transaction.update(
+                ref,
+                "reservation_state",
+                ReservationState.CANCELLED.name
+            )
+
+            null
+        }
+    }
+
     fun deleteReservation(reservation: Reservation): Task<Void> {
         // I think I need to add something here that also removes the object references.
         // This will likely involve invoking reservation.deleteReservation
@@ -487,6 +654,95 @@ class FirestoreDriver {
     fun getNotificationsSentBy(uid: String): List<Notification> {
         return _notifications.values
             .filter { it.getSender().UID == uid }
+            .sortedByDescending { it.UID.toIntOrNull() ?: 0 }
+    }
+
+    // Name: Arham Ahmed
+    // The lottery functions below were written with help from Anthropic, Claude (Claude Code), "Save and load owner lottery listings in Firestore", 2026-11-26
+    /**
+     * Turns the stored lottery documents into Lottery objects. Called whenever lotteries or
+     * campsites change, because a lottery needs its campsites to be loaded first. Campsite UIDs
+     * that no longer exist (for example, a deleted campsite) are skipped.
+     */
+    private fun rebuildLotteries() {
+        _lotteries.clear()
+        _lottery_owner_uids.clear()
+        _lottery_docs.forEach { (uid, data) ->
+            val lottery = Lottery(
+                UID = uid,
+                capacity = (data["capacity"] as? Number)?.toInt() ?: 0,
+                start_time = data["start_time"] as? String ?: "",
+                end_time = data["end_time"] as? String ?: ""
+            )
+            (data["campsites"] as? List<*>)
+                ?.mapNotNull { (it as? String)?.let { campsite_uid -> _campsites[campsite_uid] } }
+                ?.forEach { lottery.addCampsite(it) }
+            _lotteries[uid] = lottery
+            _lottery_owner_uids[uid] = data["owner"] as? String ?: ""
+        }
+    }
+
+    /**
+     * Converts a lottery into the map stored in Firestore. Campsites and the owner are stored by UID.
+     *
+     * @param lottery the Lottery to convert.
+     * @param owner_uid the UID of the campsite owner who created the lottery.
+     * @return the Firestore form of the lottery.
+     */
+    private fun lotteryToFirestore(lottery: Lottery, owner_uid: String): Map<String, Any> {
+        return mapOf(
+            "campsites" to lottery.campsites_list.map { it.UID },
+            "capacity" to lottery.getCapacity(),
+            "start_time" to lottery.getStartTime(),
+            "end_time" to lottery.getEndTime(),
+            "owner" to owner_uid)
+    }
+
+    /**
+     * Saves a new lottery listing to Firestore (US 02.04.01, US 02.04.02, US 02.04.03). If the
+     * lottery has no UID yet, the next free numeric UID is used.
+     *
+     * @param lottery the Lottery to save.
+     * @param owner_uid the UID of the campsite owner who is listing the lottery.
+     * @return the Firestore Task for the save.
+     */
+    fun addLottery(lottery: Lottery, owner_uid: String): Task<Void> {
+        val UID: String = if (lottery.UID.isNotBlank()) lottery.UID else generateNextUid(_lottery_docs.keys)
+        return lotteries_ref.document(UID).set(lotteryToFirestore(lottery, owner_uid))
+    }
+
+    /**
+     * Saves changes to a lottery listing that already exists in Firestore (US 02.04.06),
+     * replacing its stored document. The lottery keeps its UID.
+     *
+     * @param lottery the edited Lottery. Its UID must not be blank.
+     * @param owner_uid the UID of the campsite owner who owns the lottery.
+     * @return the Firestore Task for the save.
+     */
+    fun updateLottery(lottery: Lottery, owner_uid: String): Task<Void> {
+        return lotteries_ref.document(lottery.UID).set(lotteryToFirestore(lottery, owner_uid))
+    }
+
+    /**
+     * Deletes a lottery listing from Firestore. The campsites in it are not changed.
+     *
+     * @param lottery the Lottery to delete.
+     * @return the Firestore Task for the delete.
+     */
+    fun deleteLottery(lottery: Lottery): Task<Void> {
+        return lotteries_ref.document(lottery.UID).delete()
+    }
+
+    /**
+     * Returns the lotteries a campsite owner listed, newest first.
+     *
+     * @param uid the owner's UID, or null if nobody is signed in.
+     * @return the lotteries owned by this user, or an empty list.
+     */
+    fun getLotteriesOwnedBy(uid: String?): List<Lottery> {
+        if (uid == null) return emptyList()
+        return _lotteries.values
+            .filter { _lottery_owner_uids[it.UID] == uid }
             .sortedByDescending { it.UID.toIntOrNull() ?: 0 }
     }
 

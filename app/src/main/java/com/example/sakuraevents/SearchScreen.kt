@@ -159,8 +159,7 @@ fun searchScreen(
 
                         item { Spacer(Modifier.padding(top = 16.dp)) }
                         selectableItems("Tags", possible_tags, selected_tags)
-                        item { Spacer(Modifier.padding(top = 16.dp)) }
-                        selectableItems("Tags", possible_tags, selected_tags)
+
 
                         item { Text("Booking Date:", Modifier.padding(top = 16.dp)) }
                         item {
@@ -276,7 +275,7 @@ fun searchScreen(
                     campsites
                 ) { campsite ->
                     Spacer(modifier = Modifier.height(12.dp))
-                    displayCampsites(nav_controller, campsite, location_filters, occupancy_filter, search_bar,date_filter_start, date_filter_end)
+                    displayCampsites(nav_controller, campsite, location_filters, occupancy_filter, search_bar,date_filter_start, date_filter_end, tag_filters)
                 }
             }
         }
@@ -325,13 +324,15 @@ private fun displayCampsites(
     search_bar: String,
     date_filter_start: String?,
     date_filter_end: String?,
+    tag_filters: List<String>,
     modifier: Modifier = Modifier) {
     val matches_date = date_filter_start == null || date_filter_end == null ||
             campsite.booking_period_dates.any { it in date_filter_start..date_filter_end }
     if ((search_bar == "" || (search_bar.lowercase() in campsite.getName().lowercase())) &&
         (location_filters.isEmpty() || campsite.getLocation() in location_filters) &&
         (campsite.getMaxOccupancy() >= occupancy_filter) &&
-        matches_date) {
+        matches_date &&
+        (tag_filters.isEmpty() || campsite.tags.any { it in tag_filters })) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
