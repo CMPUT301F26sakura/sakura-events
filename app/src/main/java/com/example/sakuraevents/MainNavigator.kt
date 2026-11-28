@@ -106,6 +106,7 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
 
 
 
+
     Scaffold(
         topBar = {
             topBar(nav_controller, current_location)
@@ -161,14 +162,43 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                 }
             }
             composable("Notifications") { notificationsScreen(firestoreDriver, innerPadding) }
-            composable("AdminDashboard") {
-                Box(modifier = Modifier.padding(innerPadding)) {
-                    AdminNavigation(
-                        firestore_driver = firestoreDriver,
-                        on_exit_admin = { nav_controller.navigate("Home") },
-                        on_edit_campsite = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") }
+            composable("admin") {
+                AdminScreen(
+                    on_manage_campsites = { nav_controller.navigate("campsites") },
+                    on_manage_profiles = { nav_controller.navigate("profiles") },
+                    on_manage_images = { nav_controller.navigate("images") },
                     )
-                }
+            }
+            composable("campsites") {
+                AdminCampsiteScreen(
+                    campsites = firestoreDriver.campsites.values.toList(), // Pull real data from driver
+                    on_remove = { campsite ->
+                        // Delete from Firebase
+                        firestoreDriver.deleteCampsite(campsite)
+                    },
+                    on_back = { nav_controller.popBackStack() },
+                    on_edit = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") }
+                )
+            }
+            composable("profiles") {
+                AdminProfileScreen(
+                    profiles = firestoreDriver.all_users.values.toList(), // Pull real data from driver
+                    on_remove = { profile ->
+                        // Delete from Firebase
+                        firestoreDriver.deleteEntrant(profile)
+                    },
+                    on_back = { nav_controller.popBackStack() },
+                    on_change_role = { profile, new_role ->
+                        firestoreDriver.updateUserRole(profile, new_role)
+                    }
+                )
+            }
+            composable("images") {
+                AdminImageScreen(
+                    images = listOf("image1.png", "image2.png"), // Mock images for now
+                    on_remove = { /* TODO in second half */ },
+                    on_back = { nav_controller.popBackStack() }
+                )
             }
 
             // The following was written with help from Anthropic, Claude (Claude Code), "Add owner campsite support", 2026-11-05
