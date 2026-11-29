@@ -64,4 +64,8 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     // QR code images for campsites (US 02.02.01). Added by Arham Ahmed.
     implementation(libs.zxing.core)
+    // Reads the rotation saved in a photo's EXIF data so picked campsite photos are shown the right
+    // way up (US 02.01.02). Added by Arham Ahmed. Written with help from Anthropic, Claude (Claude Code),
+    // "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    implementation(libs.androidx.exifinterface)
 }
