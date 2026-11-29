@@ -27,6 +27,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 
 
 /**
@@ -78,6 +79,16 @@ class FirestoreDriver {
     val lotteryOffers: Map<String, Map<String, Any>> get() = _lotteryOffers
     // Stores offers for entrants who win a lottery.
     private val lottery_offers_ref = db.collection("lottery_offers")
+
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    // Campsite photos (US 02.01.02), one Base64 JPEG per document. They are fetched only when a screen
+    // needs one (see loadImage) instead of with a snapshot listener, so the app does not download every photo.
+    private val images_ref = db.collection("images")
+    private val _images = mutableStateMapOf<String, ImageBitmap>()
+    // Image IDs already being fetched or fetched, so each photo is only requested once.
+    private val _image_requests = mutableSetOf<String>()
+    /** Campsite photos loaded so far, by image document ID. Screens redraw when a photo arrives. */
+    val images: Map<String, ImageBitmap> get() = _images
 
     // Name: Devesh Darji
     // The following function / lines of code were generated / modified by Google Gemini Neon Model.
@@ -242,7 +253,9 @@ class FirestoreDriver {
                         _reviews = reviews,
                         average_rating = (campsite["average_rating"] as String).toFloat(),
                         _waiting_list = (campsite["waiting_list"] as List<*>).mapNotNull { (it as? String)?.let { uid -> _all_users[uid] } }.toMutableList(),
-                        waitlist_capacity = (campsite["waitlist_capacity"] as Long).toInt()
+                        waitlist_capacity = (campsite["waitlist_capacity"] as Long).toInt(),
+                        // Older campsites have no image_id field, so treat a missing one as "no photo" (US 02.01.02).
+                        image_id = campsite["image_id"] as? String ?: ""
                     )
                     _all_users.forEach { (uid, user) ->
                         _user_owned_campsite_uids[uid]?.mapNotNull { _campsites[it] }?.forEach { user.addCampsite(it) }
@@ -492,7 +505,8 @@ class FirestoreDriver {
             "ratings" to campsite.ratings.map { (entrant, rating) -> mapOf("UID" to entrant.UID, "score" to rating, "review" to (campsite.reviews[entrant.UID] ?: "")) },
             "average_rating" to campsite.getAvgRating(),
             "waiting_list" to campsite.waiting_list.map { it.UID },
-            "waitlist_capacity" to campsite.getWaitlistCapacity())
+            "waitlist_capacity" to campsite.getWaitlistCapacity(),
+            "image_id" to campsite.getImageId()) // US 02.01.02, Arham Ahmed
         return campsites_ref.document(UID).set(firestore_format)
     }
 
@@ -549,8 +563,67 @@ class FirestoreDriver {
             "ratings" to campsite.ratings.map { (entrant, rating) -> mapOf("UID" to entrant.UID, "score" to rating,"review" to(campsite.reviews[entrant.UID] ?: "")) },
             "average_rating" to campsite.getAvgRating(),
             "waiting_list" to campsite.waiting_list.map { it.UID },
-            "waitlist_capacity" to campsite.getWaitlistCapacity())
+            "waitlist_capacity" to campsite.getWaitlistCapacity(),
+            "image_id" to campsite.getImageId()) // US 02.01.02, Arham Ahmed
         return campsites_ref.document(campsite.UID).set(firestore_format)
+    }
+
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    /**
+     * Makes a new, unused document ID in the "images" collection (US 02.01.02).
+     *
+     * @return the new image document ID.
+     */
+    fun newImageId(): String {
+        return images_ref.document().id
+    }
+
+    /**
+     * Saves a campsite photo as its own document in the "images" collection (US 02.01.02).
+     * The photo is also kept in images so it shows straight away.
+     *
+     * @param image_id the document ID to save under (from newImageId).
+     * @param base64 the photo as Base64 JPEG text. Must fit in a Firestore document (see fitsInImageDoc).
+     * @param campsite_uid the UID of the campsite the photo belongs to.
+     * @return the Firestore Task for the save.
+     */
+    fun saveImage(image_id: String, base64: String, campsite_uid: String): Task<Void> {
+        base64ToImageBitmap(base64)?.let { _images[image_id] = it }
+        _image_requests.add(image_id)
+        val firestore_format = mapOf<String, Any>(
+            "data" to base64,
+            "campsite" to campsite_uid,
+            "uploaded_by" to (current_user_uid ?: ""))
+        return images_ref.document(image_id).set(firestore_format)
+    }
+
+    /**
+     * Deletes a campsite photo document from the "images" collection (US 02.01.02, US 02.01.03).
+     *
+     * @param image_id the image document ID.
+     * @return the Firestore Task for the delete.
+     */
+    fun deleteImage(image_id: String): Task<Void> {
+        _images.remove(image_id)
+        _image_requests.remove(image_id)
+        return images_ref.document(image_id).delete()
+    }
+
+    /**
+     * Starts fetching a campsite photo if it has not been fetched yet. When it arrives it is put in
+     * images, which makes any screen showing it redraw. Does nothing for a blank ID.
+     *
+     * @param image_id the image document ID (Campsite.getImageId()).
+     */
+    fun loadImage(image_id: String) {
+        if (image_id.isBlank() || !_image_requests.add(image_id)) return
+        images_ref.document(image_id).get()
+            .addOnSuccessListener { document ->
+                val bitmap = document.getString("data")?.let { base64ToImageBitmap(it) }
+                if (bitmap != null) _images[image_id] = bitmap
+            }
+            // Let a later screen try again if the fetch failed (e.g. no connection).
+            .addOnFailureListener { _image_requests.remove(image_id) }
     }
 
     // Name: Devesh Darji
@@ -565,6 +638,9 @@ class FirestoreDriver {
                 saveUser(user)
             }
         }
+        // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+        // Also delete the campsite's photo document so it is not left behind (US 02.01.02).
+        if (campsite.getImageId().isNotBlank()) deleteImage(campsite.getImageId())
         return campsites_ref.document(campsite.UID).delete()
     }
 

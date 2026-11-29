@@ -1,5 +1,5 @@
 // Purpose: Shows the full details of one of the owner's campsites (US 02.01.04), with a
-// button to edit them.
+// button to edit them. Also shows the campsite's optional photo (US 02.01.02).
 // Written with help from Anthropic, Claude (Claude Code), "Build owner campsite screens for US 02.01.01-02.01.04 and US 02.03.01", 2026-11-05
 
 package com.example.sakuraevents
@@ -23,6 +23,10 @@ import androidx.navigation.NavController
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.ImageBitmap
 
 /**
  * The campsite details page used by the app. Looks the campsite up in FirestoreDriver and
@@ -42,6 +46,11 @@ fun campsiteDetailsScreen(nav_controller: NavController, firestore_driver: Fires
     val is_owner_of_site = current_user?.has_owner_access == true &&
             firestore_driver.getOwnedCampsites(current_user.UID).any { it.UID == campsite_uid }
     val can_manage = is_owner_of_site || current_user?.has_admin_access == true
+
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    // Fetch the campsite's photo, if it has one (US 02.01.02).
+    val image_id = firestore_driver.campsites[campsite_uid]?.getImageId() ?: ""
+    LaunchedEffect(image_id) { firestore_driver.loadImage(image_id) }
 
     // Name: Devesh Darji
     // The following function / lines of code were generated / modified by Google Gemini Neon Model.
@@ -67,6 +76,7 @@ fun campsiteDetailsScreen(nav_controller: NavController, firestore_driver: Fires
         // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Show campsite QR code image with zxing for US 02.02.01", 2026-11-26
         // Only the owner of this campsite sees its QR code (US 02.02.01).
         show_qr_code = is_owner_of_site,
+        image = firestore_driver.images[image_id],
         inner_padding = inner_padding
     )
 }
@@ -81,6 +91,7 @@ fun campsiteDetailsScreen(nav_controller: NavController, firestore_driver: Fires
  * @param sender the owner managing this campsite, or null; when set, the "Message your waitlist" form is shown.
  * @param on_send_notification called with a new waitlist Notification, e.g. to save it to Firestore.
  * @param show_qr_code true to show the campsite's QR code image (US 02.02.01), for the campsite's owner.
+ * @param image the campsite's photo (US 02.01.02), or null if it has none or it has not loaded yet.
  */
 @Composable
 fun campsiteDetailsContent(
@@ -96,6 +107,7 @@ fun campsiteDetailsContent(
     sender: CampsiteOwner? = null,
     on_send_notification: (Notification) -> Unit = {},
     show_qr_code: Boolean = false,
+    image: ImageBitmap? = null,
     inner_padding: PaddingValues
 ) {
 
@@ -109,6 +121,16 @@ fun campsiteDetailsContent(
         if (campsite == null) {
             Text("Campsite not found. It may still be loading.")
             return@Column
+        }
+
+        // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+        // Campsite photo (US 02.01.02), drawn by CampsiteImage.kt.
+        if (image != null) {
+            campsitePhoto(
+                image = image,
+                description = "Photo of ${campsite.getName()}",
+                modifier = Modifier.fillMaxWidth().height(220.dp).testTag("campsiteImage")
+            )
         }
 
         detailRow("Name", campsite.getName())
