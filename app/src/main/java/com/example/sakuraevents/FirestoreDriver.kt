@@ -2,7 +2,7 @@
  * File: FirestoreDriver.kt
  * Purpose: Manages Firebase Firestore persistence, real-time snapshot listeners,
  * device-based anonymous authentication, and object serialization/deserialization
- * for campsites, entrants, owners, admins, reservations, lotteries, and notifications.
+ * for campsites, entrants, owners, admins, reservations, lotteries, notifications, and images.
  *
  * User Stories Addressed:
  * - US 01.01.03, US 01.01.04, US 01.01.05, US 01.01.06: Load and query campsites and details.
@@ -255,7 +255,9 @@ class FirestoreDriver {
                         _waiting_list = (campsite["waiting_list"] as List<*>).mapNotNull { (it as? String)?.let { uid -> _all_users[uid] } }.toMutableList(),
                         waitlist_capacity = (campsite["waitlist_capacity"] as Long).toInt(),
                         // Older campsites have no image_id field, so treat a missing one as "no photo" (US 02.01.02).
-                        image_id = campsite["image_id"] as? String ?: ""
+                        image_id = campsite["image_id"] as? String ?: "",
+                        latitude = (campsite["latitude"] as? Number)?.toDouble(),
+                        longitude = (campsite["longitude"] as? Number)?.toDouble()
                     )
                     _all_users.forEach { (uid, user) ->
                         _user_owned_campsite_uids[uid]?.mapNotNull { _campsites[it] }?.forEach { user.addCampsite(it) }
@@ -317,11 +319,9 @@ class FirestoreDriver {
                         // Skip reservations with missing dates.
                         beginning_date = reservation["beginning_date"] as? String ?: return@forEach,
                         end_date = reservation["end_date"] as? String ?: return@forEach,
-                          reservation_state = ReservationState.entries.find {
-                              it.name == reservation["reservation_state"]
-                          } ?: ReservationState.NEW
-
-
+                        reservation_state = ReservationState.entries.find {
+                            it.name == reservation["reservation_state"]
+                        } ?: ReservationState.NEW
                     )
                 }
             }
@@ -493,7 +493,7 @@ class FirestoreDriver {
         // The following was written with help from Anthropic, Claude (Claude Code), "Add owner campsite support", 2026-11-05
         // Use the campsite's own UID if it already has one, otherwise pick the next free UID.
         val UID: String = if (campsite.UID.isNotBlank()) campsite.UID else generateNextUid(_campsites.keys)
-        val firestore_format = mapOf<String, Any>(
+        val firestore_format = mutableMapOf<String, Any>(
             "name" to campsite.getName(),
             "location" to campsite.getLocation(),
             "description" to campsite.getDescription(),
@@ -506,7 +506,11 @@ class FirestoreDriver {
             "average_rating" to campsite.getAvgRating(),
             "waiting_list" to campsite.waiting_list.map { it.UID },
             "waitlist_capacity" to campsite.getWaitlistCapacity(),
-            "image_id" to campsite.getImageId()) // US 02.01.02, Arham Ahmed
+            "image_id" to campsite.getImageId() // US 02.01.02, Arham Ahmed
+        )
+        // Save map coordinates only when set.
+        campsite.getLatitude()?.let { firestore_format["latitude"] = it }
+        campsite.getLongitude()?.let { firestore_format["longitude"] = it }
         return campsites_ref.document(UID).set(firestore_format)
     }
 
@@ -550,8 +554,12 @@ class FirestoreDriver {
      * @param campsite the edited Campsite. Its UID must not be blank.
      * @return the Firestore Task for the save.
      */
+    // Name: Devesh Darji
+    // The following function / lines of code were generated / modified by Google Gemini Neon Model.
+    // Prompt: "How do I save and load campsite map coordinates in Firestore?" 2026-11-28
+    // Saves and loads optional latitude and longitude values for each campsite.
     fun updateCampsite(campsite: Campsite): Task<Void> {
-        val firestore_format = mapOf<String, Any>(
+        val firestore_format = mutableMapOf<String, Any>(
             "name" to campsite.getName(),
             "location" to campsite.getLocation(),
             "description" to campsite.getDescription(),
@@ -560,11 +568,15 @@ class FirestoreDriver {
             "price" to campsite.getPrice(),
             "tags" to campsite.tags,
             "booking_period_dates" to campsite.booking_period_dates,
-            "ratings" to campsite.ratings.map { (entrant, rating) -> mapOf("UID" to entrant.UID, "score" to rating,"review" to(campsite.reviews[entrant.UID] ?: "")) },
+            "ratings" to campsite.ratings.map { (entrant, rating) -> mapOf("UID" to entrant.UID, "score" to rating, "review" to (campsite.reviews[entrant.UID] ?: "")) },
             "average_rating" to campsite.getAvgRating(),
             "waiting_list" to campsite.waiting_list.map { it.UID },
             "waitlist_capacity" to campsite.getWaitlistCapacity(),
-            "image_id" to campsite.getImageId()) // US 02.01.02, Arham Ahmed
+            "image_id" to campsite.getImageId() // US 02.01.02, Arham Ahmed
+        )
+        // Save map coordinates only when set.
+        campsite.getLatitude()?.let { firestore_format["latitude"] = it }
+        campsite.getLongitude()?.let { firestore_format["longitude"] = it }
         return campsites_ref.document(campsite.UID).set(firestore_format)
     }
 
