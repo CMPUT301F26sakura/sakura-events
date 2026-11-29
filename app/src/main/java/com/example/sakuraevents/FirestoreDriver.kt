@@ -242,7 +242,9 @@ class FirestoreDriver {
                         _reviews = reviews,
                         average_rating = (campsite["average_rating"] as String).toFloat(),
                         _waiting_list = (campsite["waiting_list"] as List<*>).mapNotNull { (it as? String)?.let { uid -> _all_users[uid] } }.toMutableList(),
-                        waitlist_capacity = (campsite["waitlist_capacity"] as Long).toInt()
+                        waitlist_capacity = (campsite["waitlist_capacity"] as Long).toInt(),
+                        latitude = (campsite["latitude"] as? Number)?.toDouble(),
+                        longitude = (campsite["longitude"] as? Number)?.toDouble(),
                     )
                     _all_users.forEach { (uid, user) ->
                         _user_owned_campsite_uids[uid]?.mapNotNull { _campsites[it] }?.forEach { user.addCampsite(it) }
@@ -480,7 +482,7 @@ class FirestoreDriver {
         // The following was written with help from Anthropic, Claude (Claude Code), "Add owner campsite support", 2026-11-05
         // Use the campsite's own UID if it already has one, otherwise pick the next free UID.
         val UID: String = if (campsite.UID.isNotBlank()) campsite.UID else generateNextUid(_campsites.keys)
-        val firestore_format = mapOf<String, Any>(
+        val firestore_format = mutableMapOf<String, Any>(
             "name" to campsite.getName(),
             "location" to campsite.getLocation(),
             "description" to campsite.getDescription(),
@@ -492,7 +494,11 @@ class FirestoreDriver {
             "ratings" to campsite.ratings.map { (entrant, rating) -> mapOf("UID" to entrant.UID, "score" to rating, "review" to (campsite.reviews[entrant.UID] ?: "")) },
             "average_rating" to campsite.getAvgRating(),
             "waiting_list" to campsite.waiting_list.map { it.UID },
-            "waitlist_capacity" to campsite.getWaitlistCapacity())
+            "waitlist_capacity" to campsite.getWaitlistCapacity()
+        )
+        // Save map coordinates only when set
+        campsite.getLatitude()?.let { firestore_format["latitude"] = it }
+        campsite.getLongitude()?.let { firestore_format["longitude"] = it }
         return campsites_ref.document(UID).set(firestore_format)
     }
 
@@ -536,8 +542,12 @@ class FirestoreDriver {
      * @param campsite the edited Campsite. Its UID must not be blank.
      * @return the Firestore Task for the save.
      */
+    // Name: Devesh Darji
+    // The following function / lines of code were generated / modified by Google Gemini Neon Model.
+    // Prompt: "How do I save and load campsite map coordinates in Firestore?" 2026-11-28
+    // Saves and loads optional latitude and longitude values for each campsite.
     fun updateCampsite(campsite: Campsite): Task<Void> {
-        val firestore_format = mapOf<String, Any>(
+        val firestore_format = mutableMapOf<String, Any>(
             "name" to campsite.getName(),
             "location" to campsite.getLocation(),
             "description" to campsite.getDescription(),
@@ -546,10 +556,14 @@ class FirestoreDriver {
             "price" to campsite.getPrice(),
             "tags" to campsite.tags,
             "booking_period_dates" to campsite.booking_period_dates,
-            "ratings" to campsite.ratings.map { (entrant, rating) -> mapOf("UID" to entrant.UID, "score" to rating,"review" to(campsite.reviews[entrant.UID] ?: "")) },
+            "ratings" to campsite.ratings.map { (entrant, rating) -> mapOf("UID" to entrant.UID, "score" to rating, "review" to (campsite.reviews[entrant.UID] ?: "")) },
             "average_rating" to campsite.getAvgRating(),
             "waiting_list" to campsite.waiting_list.map { it.UID },
-            "waitlist_capacity" to campsite.getWaitlistCapacity())
+            "waitlist_capacity" to campsite.getWaitlistCapacity()
+        )
+        // Save map coordinates only when set.
+        campsite.getLatitude()?.let { firestore_format["latitude"] = it }
+        campsite.getLongitude()?.let { firestore_format["longitude"] = it }
         return campsites_ref.document(campsite.UID).set(firestore_format)
     }
 

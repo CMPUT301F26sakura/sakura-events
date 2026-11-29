@@ -55,7 +55,9 @@ class Campsite(
     private var average_rating: Float = 0.0f,
     private var _waiting_list: MutableList<Entrant> = mutableListOf(),
     private var waitlist_capacity: Int = 0, // 0 here indicates there is no limit.
-    private var _reviews: MutableMap<String, String> = mutableMapOf()
+    private var _reviews: MutableMap<String, String> = mutableMapOf(),
+    private var latitude: Double? = null,
+    private var longitude: Double? = null
 ) {
 
     val tags: List<String> get() = _tags
@@ -146,6 +148,45 @@ class Campsite(
      */
     fun getLocation(): String { // Return the campsite location
         return this.location
+    }
+    /**
+     * Returns the campsite's map latitude, or null if not set (US 02.01.02).
+     * @return Latitude as a [Double], or null.
+     */
+    fun getLatitude(): Double? {
+        return this.latitude
+    }
+
+    /**
+     * Sets the campsite's map latitude (US 02.01.02, US 02.01.03).
+     * @param latitude New latitude value, or null to clear.
+     */
+    fun setLatitude(latitude: Double?) {
+        this.latitude = latitude
+    }
+
+    /**
+     * Returns the campsite's map longitude, or null if not set (US 02.01.02).
+     * @return Longitude as a [Double], or null.
+     */
+    fun getLongitude(): Double? {
+        return this.longitude
+    }
+
+    /**
+     * Sets the campsite's map longitude (US 02.01.02, US 02.01.03).
+     * @param longitude New longitude value, or null to clear.
+     */
+    fun setLongitude(longitude: Double?) {
+        this.longitude = longitude
+    }
+
+    /**
+     * Checks whether both latitude and longitude are set for this campsite.
+     * @return true if the campsite has a map location, false otherwise.
+     */
+    fun hasMapLocation(): Boolean {
+        return latitude != null && longitude != null
     }
     /**
      * Updates the campsite description and amenities (US 02.01.03).
@@ -288,6 +329,29 @@ class Campsite(
         if (review.isNotBlank()) {
             _reviews[entrant.UID] = review.trim()
         }
+    }
+
+    /**
+     * Removes an entrant's rating (and its review) and recalculates [average_rating] (US 03.09.01).
+     * @param entrant_uid The UID of the entrant whose rating should be removed.
+     */
+    fun removeRating(entrant_uid: String) {
+        _ratings.removeIf { it.first.UID == entrant_uid }
+        _reviews.remove(entrant_uid)
+        // Recalculate the average or reset to 0 when no ratings remain.
+        average_rating = if (_ratings.isEmpty()) {
+            0.0f
+        } else {
+            _ratings.map { it.second }.average().toFloat()
+        }
+    }
+
+    /**
+     * Removes an entrant's written review while keeping their star score (US 03.10.01).
+     * @param entrant_uid The UID of the entrant whose review should be removed.
+     */
+    fun removeReview(entrant_uid: String) {
+        _reviews.remove(entrant_uid)
     }
 
     /**
