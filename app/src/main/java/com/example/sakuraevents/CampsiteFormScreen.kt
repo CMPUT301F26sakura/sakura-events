@@ -142,7 +142,7 @@ fun campsiteFormScreen(nav_controller: NavController, firestore_driver: Firestor
     // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Show Signing in until anonymous sign-in finishes on owner screens", 2026-11-26
     // Registering needs the signed-in owner's UID, so wait for sign-in first. Editing does not.
     if (campsite_uid == null && firestore_driver.current_user_uid == null) {
-        signingInContent("Register Campsite") { nav_controller.popBackStack() }
+        signingInContent("Register Campsite")
         return
     }
 

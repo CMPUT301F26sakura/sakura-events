@@ -86,11 +86,6 @@ fun profileScreen(
     innerPadding: PaddingValues
 ) {
     val current_user = firestore_driver.current_user
-    var show_edit by remember { mutableStateOf(false) }
-    var name_input by remember { mutableStateOf("") }
-    var email_input by remember { mutableStateOf("") }
-    var phone_input by remember { mutableStateOf("") }
-    var name_error by remember { mutableStateOf(false) }
 
     //Name: Yangshun
     // // Name: Arham Ahmed
@@ -98,7 +93,6 @@ fun profileScreen(
 
         val slate_navy = Color(0xFF3E4A59)
         val card_green = Color(0xFF5FA360)
-
 
         Column(
             modifier = Modifier
@@ -115,7 +109,6 @@ fun profileScreen(
                 fontWeight = FontWeight.Bold,
                 color = slate_navy
             )
-
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -161,11 +154,7 @@ fun profileScreen(
             standardButton(
                 clicked = {
                     if (current_user != null) {
-                        name_input = current_user.getName()
-                        email_input = current_user.getEmail()
-                        phone_input = current_user.getPhoneNumber()
-                        name_error = false
-                        show_edit = true
+                        nav_controller.navigate("ProfileFormScreen/${current_user.UID}")
                     }
                 },
                 test_tag = "edit_profile_button",
@@ -219,77 +208,6 @@ fun profileScreen(
                 )
             }
         }
-        if (show_edit && current_user != null) {
-            AlertDialog(
-                onDismissRequest = { show_edit = false },
-                title = { Text("Edit Profile") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = name_input,
-                            onValueChange = {
-                                name_input = it
-                                name_error = false
-                            },
-                            label = { Text("Name") },
-                            singleLine = true,
-                            isError = name_error,
-                            supportingText = { if (name_error) Text("Name is required") },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("edit_name_input")
-                        )
-                        OutlinedTextField(
-                            value = email_input,
-                            onValueChange = { email_input = it },
-                            label = { Text("Email") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("edit_email_input")
-                        )
-                        OutlinedTextField(
-                            value = phone_input,
-                            onValueChange = { phone_input = it },
-                            label = { Text("Phone Number") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("edit_phone_input")
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            if (name_input.isBlank()) {
-                                name_error = true
-                                return@TextButton
-                            }
-                            current_user.setName(name_input.trim())
-                            current_user.setEmail(email_input.trim())
-                            current_user.setPhoneNumber(phone_input.trim())
-                            firestore_driver.addEntrant(current_user)
-                            show_edit = false
-                        },
-                        modifier = Modifier.testTag("save_profile_button")
-                    ) {
-                        Text("Save")
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = { show_edit = false },
-                        modifier = Modifier.testTag("cancel_edit_profile_button")
-                    ) {
-                        Text("Cancel")
-                    }
-                }
-            )
-        }
-
-
-
 }
 @Composable
 private fun ProfileFieldLine(label: String, value: String) {

@@ -44,10 +44,9 @@ import androidx.compose.material3.ButtonDefaults
  * so nothing is loaded or saved under the wrong owner in the meantime.
  *
  * @param title the text shown in the middle of the top bar.
- * @param on_back what to do when the back arrow is tapped.
  */
 @Composable
-fun signingInContent(title: String, on_back: () -> Unit) {
+fun signingInContent(title: String) {
     Column(
         modifier = Modifier
             .padding(horizontal = 16.dp)
@@ -70,147 +69,40 @@ fun ownerCampsiteListScreen(nav_controller: NavController, firestore_driver: Fir
     // Wait for sign-in instead of showing a placeholder owner's campsites.
     val owner_uid = firestore_driver.current_user_uid
     if (owner_uid == null) {
-        signingInContent("My Campsites") { nav_controller.popBackStack() }
+        signingInContent("My Campsites")
         return
     }
-    val owner = firestore_driver.owners[owner_uid]
+    //val owner = firestore_driver.owners[owner_uid]
     // True for builds run from Android Studio, false for release builds.
-    val is_debug_build = (LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    //val is_debug_build = (LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     // Look each campsite up by UID so the list always shows the latest loaded values.
     val owned_campsites = firestore_driver.getOwnedCampsites(owner_uid)
 
-    ownerCampsiteListContent(
-        owner_found = owner != null,
-        campsites = owned_campsites,
-        show_debug_button = is_debug_build,
-        on_back = { nav_controller.popBackStack() },
-        on_create_test_owner = {
-            firestore_driver.updateOwner(
-                CampsiteOwner(
-                    UID = owner_uid,
-                    role = Role.OWNER,
-                    name = "Test Owner",
-                    email = "test.owner@example.com",
-                    phone_number = "780-555-0000"
-                )
-            )
-        },
-        on_register = { nav_controller.navigate("CampsiteForm") },
-        on_campsite_click = { campsite -> nav_controller.navigate("CampsiteDetails/${campsite.UID}") },
-        on_edit = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") },
-        on_delete = { campsite -> firestore_driver.deleteCampsite(campsite) },
-        show_delete = firestore_driver.current_user?.has_admin_access == true,
-        on_my_lotteries = { nav_controller.navigate("OwnerLotteries") },
-        nav_controller
-
-    )
-}
-
-/**
- * Draws the owner's campsite list with a "Register campsite" button. It does not load anything
- * itself, so tests can use it with fake data.
- *
- * @param owner_found false if the current owner could not be found.
- * @param campsites the owner's campsites to list.
- * @param show_debug_button true to offer the "Create test owner" button when the owner is missing.
- * @param on_back what to do when the back arrow is tapped.
- * @param on_create_test_owner what to do when "Create test owner" is tapped.
- * @param on_register what to do when "Register campsite" is tapped.
- * @param on_campsite_click what to do when a campsite in the list is tapped.
- * @param on_my_lotteries what to do when "My Lotteries" is tapped (US 02.04.01, US 02.04.06).
- */
-@Composable
-fun ownerCampsiteListContent(
-    owner_found: Boolean,
-    campsites: List<Campsite>,
-    show_debug_button: Boolean,
-    on_back: () -> Unit,
-    on_create_test_owner: () -> Unit,
-    on_register: () -> Unit,
-    on_campsite_click: (Campsite) -> Unit,
-    on_edit: (Campsite) -> Unit = {},
-    on_delete: (Campsite) -> Unit = {},
-    show_delete: Boolean = false,
-    on_my_lotteries: () -> Unit = {},
-    nav_controller: NavController
-) {
     Column(
         modifier = Modifier
             .padding(horizontal = 16.dp)
             .fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
         // Name: Arham Ahmed
         // Written with help from Anthropic, Claude (Claude Code), "Build owner lottery listing screen for US 02.04.01-02.04.03 and US 02.04.06", 2026-11-26
         // "My Lotteries" sits next to "Register campsite" so owners can list their campsites in a lottery.
         Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
             standardButton(
-                clicked = on_register,
+                clicked = { nav_controller.navigate("CampsiteForm") },
                 test_tag = "registerCampsiteButton",
                 button_text = "Register campsite")
             standardButton(
-                clicked = on_my_lotteries,
+                clicked = { nav_controller.navigate("OwnerLotteries") },
                 test_tag = "myLotteriesButton",
                 button_text = "My Lotteries")
         }
-
-        if (campsites.isEmpty()) {
+        if (owned_campsites.isEmpty()) {
             Text("You have no campsites yet.")
         } else {
             searchScreen(
                 nav_controller = nav_controller,
-                campsites = campsites,
-                innerPadding = PaddingValues(0.dp))
-        }
-    }
-}
-
-/**
- * One row in the owner's campsite list, showing the campsite's name, location, and price.
- *
- * @param campsite the Campsite to show.
- * @param on_click what to do when the row is tapped.
- */
-@Composable
-// Name: Devesh Darji
-// The following function / lines of code were generated / modified by Google Gemini Neon Model.
-// Prompt: "How do I add Edit and optional Delete buttons to each card in campsiteListItem?" 2026-11-22
-// Added optional on_edit and on_delete callbacks to render Edit and Delete buttons inside the campsite card.
-fun campsiteListItem(
-    campsite: Campsite,
-    on_click: () -> Unit,
-    on_edit: (() -> Unit)? = null,
-    on_delete: (() -> Unit)? = null
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("campsiteRow_${campsite.UID}")
-            .clickable(onClick = on_click),
-        colors = CardDefaults.cardColors(containerColor = COLOURS.DARKYELLOW.colour)
-    ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(text = campsite.getName(), fontSize = 20.sp)
-            Text(text = campsite.getLocation())
-            Text(text = "$%.2f per night".format(campsite.getPrice()))
-            if (on_edit != null || on_delete != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (on_edit != null) {
-                        Button(onClick = on_edit) {
-                            Text("Edit")
-                        }
-                    }
-                    if (on_delete != null) {
-                        Button(
-                            onClick = on_delete,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
-                        ) {
-                            Text("Delete")
-                        }
-                    }
-                }
-            }
+                search_list = CampsitesList(owned_campsites))
         }
     }
 }

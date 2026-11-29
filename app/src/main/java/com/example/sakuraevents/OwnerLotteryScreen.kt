@@ -219,10 +219,9 @@ fun ownerLotteryScreen(nav_controller: NavController, firestore_driver: Firestor
     // Wait for sign-in so lotteries are never loaded or saved under the wrong owner.
     val owner_uid = firestore_driver.current_user_uid
     if (owner_uid == null) {
-        signingInContent("My Lotteries") { nav_controller.popBackStack() }
+        signingInContent("My Lotteries")
         return
     }
-
     ownerLotteryContent(
         lotteries = firestore_driver.getLotteriesOwnedBy(owner_uid),
         owned_campsites = firestore_driver.getOwnedCampsites(owner_uid),
