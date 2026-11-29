@@ -42,6 +42,8 @@ import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,7 +77,11 @@ fun searchScreen(
     nav_controller: NavController,
     campsites: List<Campsite>,
     modifier: Modifier = Modifier,
-    innerPadding: PaddingValues) {
+    innerPadding: PaddingValues,
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    // Campsite photos (US 02.01.02): loaded photos by image ID, and a way to start loading one.
+    images: Map<String, ImageBitmap> = emptyMap(),
+    on_load_image: (String) -> Unit = {}) {
 
     //Location filtering variables.
     val possible_locations = (campsites.map { it.getLocation() }).toSet().sorted()
@@ -275,7 +281,10 @@ fun searchScreen(
                     campsites
                 ) { campsite ->
                     Spacer(modifier = Modifier.height(12.dp))
-                    displayCampsites(nav_controller, campsite, location_filters, occupancy_filter, search_bar,date_filter_start, date_filter_end, tag_filters)
+                    // Fetch this card's photo, if it has one (US 02.01.02).
+                    LaunchedEffect(campsite.getImageId()) { on_load_image(campsite.getImageId()) }
+                    displayCampsites(nav_controller, campsite, location_filters, occupancy_filter, search_bar,date_filter_start, date_filter_end, tag_filters,
+                        image = images[campsite.getImageId()])
                 }
             }
         }
@@ -325,7 +334,8 @@ private fun displayCampsites(
     date_filter_start: String?,
     date_filter_end: String?,
     tag_filters: List<String>,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier,
+    image: ImageBitmap? = null) {
     val matches_date = date_filter_start == null || date_filter_end == null ||
             campsite.booking_period_dates.any { it in date_filter_start..date_filter_end }
     if ((search_bar == "" || (search_bar.lowercase() in campsite.getName().lowercase())) &&
@@ -377,12 +387,22 @@ private fun displayCampsites(
                     color = Color.White
                 )
             }
-            Icon(
-                imageVector = Icons.Default.BrokenImage,
-                contentDescription = "TempImage",
-                modifier = Modifier.size(200.dp),
-                tint = Color.Black
-            )
+            // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+            // Show the campsite's photo when it has one (US 02.01.02); otherwise keep the placeholder icon.
+            if (image != null) {
+                campsitePhoto(
+                    image = image,
+                    description = "Photo of ${campsite.getName()}",
+                    modifier = Modifier.size(200.dp).padding(8.dp).testTag("searchCampsiteImage_${campsite.UID}")
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.BrokenImage,
+                    contentDescription = "TempImage",
+                    modifier = Modifier.size(200.dp),
+                    tint = Color.Black
+                )
+            }
 
         }
     }

@@ -98,14 +98,14 @@ fun JoinLotterySection(
     modifier: Modifier = Modifier
 ) {
     val current_count = campsite.waiting_list.size
-    val max_occupancy = campsite.getMaxOccupancy()
+    //val max_occupancy = campsite.getMaxOccupancy()
     val waitlist_cap = campsite.getWaitlistCapacity()
 
     val joined_entrant = entrant?.let { e ->
         campsite.waiting_list.firstOrNull { it.UID == e.UID }
     }
     val is_already_joined = joined_entrant != null
-    val reached_max_occupancy = current_count >= max_occupancy
+    val reached_max_occupancy = current_count >= waitlist_cap
     val reached_waitlist_cap = waitlist_cap > 0 && current_count >= waitlist_cap
     val can_join = entrant != null && !is_already_joined && !reached_max_occupancy && !reached_waitlist_cap
 
@@ -115,7 +115,8 @@ fun JoinLotterySection(
     ) {
         Column(modifier = Modifier.testTag("lottery_waiting_list_info")) {
             Text(text = "Lottery Waiting List", fontWeight = FontWeight.Bold)
-            Text(text = "$current_count / $max_occupancy entrants")
+            //Text(text = "$current_count / $max_occupancy entrants")
+            Text(text = "$current_count / $waitlist_cap entrants")
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

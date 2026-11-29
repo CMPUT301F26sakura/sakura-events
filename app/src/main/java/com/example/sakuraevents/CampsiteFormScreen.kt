@@ -1,5 +1,6 @@
 // Purpose: A form for registering a new campsite (US 02.01.01, US 02.01.02) or editing an
-// existing one (US 02.01.03), plus the checks and model updates the form uses.
+// existing one (US 02.01.03), plus the checks and model updates the form uses. Includes the
+// optional campsite photo (US 02.01.02), whose image logic lives in CampsiteImage.kt.
 // Written with help from Anthropic, Claude (Claude Code), "Build owner campsite screens for US 02.01.01-02.01.04 and US 02.03.01", 2026-11-05
 
 package com.example.sakuraevents
@@ -24,6 +25,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +49,8 @@ import androidx.navigation.NavController
  * @property max_occupancy the most people allowed at the campsite.
  * @property price the price per night.
  * @property tags the campsite's tags.
+ * @property new_image_base64 a newly picked photo as Base64 JPEG text, or null if no new photo was picked.
+ * @property remove_image true if the owner removed the campsite's existing photo.
  */
 data class CampsiteFormValues(
     val name: String,
@@ -53,7 +58,10 @@ data class CampsiteFormValues(
     val description: String,
     val max_occupancy: Int,
     val price: Float,
-    val tags: List<String>
+    val tags: List<String>,
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    val new_image_base64: String? = null,
+    val remove_image: Boolean = false
 )
 
 /**
@@ -138,16 +146,39 @@ fun campsiteFormScreen(nav_controller: NavController, firestore_driver: Firestor
         return
     }
 
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    // When editing, fetch the campsite's current photo so the form can preview it (US 02.01.02).
+    val existing_image_id = campsite?.getImageId() ?: ""
+    LaunchedEffect(existing_image_id) { firestore_driver.loadImage(existing_image_id) }
+    val pick_image = rememberCampsiteImagePicker()
+
     campsiteFormContent(
         campsite = campsite,
         is_editing = campsite_uid != null,
         on_back = { nav_controller.popBackStack() },
+        existing_image = firestore_driver.images[existing_image_id],
+        pick_image = pick_image,
         on_save = save@{ values ->
             if (campsite_uid != null) {
                 // Editing: change the existing campsite, then save it under the same UID.
                 if (campsite == null) return@save "Campsite not found."
                 applyFormToCampsite(campsite, values)
+                // Photo (US 02.01.02): the new photo is saved before the campsite that points to it,
+                // and the old photo is deleted only after the campsite no longer points to it.
+                val old_image_id = campsite.getImageId()
+                when (imageActionFor(old_image_id, values)) {
+                    ImageAction.REPLACE -> {
+                        val new_image_id = firestore_driver.newImageId()
+                        firestore_driver.saveImage(new_image_id, values.new_image_base64!!, campsite.UID)
+                        campsite.setImageId(new_image_id)
+                    }
+                    ImageAction.REMOVE -> campsite.setImageId("")
+                    ImageAction.KEEP -> {}
+                }
                 firestore_driver.updateCampsite(campsite)
+                if (old_image_id.isNotBlank() && old_image_id != campsite.getImageId()) {
+                    firestore_driver.deleteImage(old_image_id)
+                }
             } else {
                 // Registering: the campsite needs its UID before it is added to the owner.
                 val owner_uid = firestore_driver.current_user_uid
@@ -155,6 +186,12 @@ fun campsiteFormScreen(nav_controller: NavController, firestore_driver: Firestor
                 val owner = firestore_driver.owners[owner_uid]
                     ?: return@save "Owner \"$owner_uid\" was not found."
                 val new_campsite = buildCampsiteFromForm(firestore_driver.generateNextUid(firestore_driver.campsites.keys), values)
+                // Photo (US 02.01.02): save it first so the new campsite never points to a missing photo.
+                if (values.new_image_base64 != null) {
+                    val new_image_id = firestore_driver.newImageId()
+                    firestore_driver.saveImage(new_image_id, values.new_image_base64, new_campsite.UID)
+                    new_campsite.setImageId(new_image_id)
+                }
                 owner.addCampsite(new_campsite)
                 firestore_driver.addCampsite(new_campsite)
                 firestore_driver.updateOwner(owner)
@@ -174,13 +211,19 @@ fun campsiteFormScreen(nav_controller: NavController, firestore_driver: Firestor
  * @param on_back what to do when the back arrow is tapped.
  * @param on_save called with the checked values when Save is tapped. Returns an error message
  *      to show, or null if saving worked.
+ * @param existing_image the campsite's current photo when editing, or null if it has none (or has not loaded yet).
+ * @param pick_image opens a photo picker and calls its argument with the picked photo as Base64 JPEG
+ *      text, or with null if the photo could not be used. The app passes rememberCampsiteImagePicker();
+ *      tests can pass a fake.
  */
 @Composable
 fun campsiteFormContent(
     campsite: Campsite?,
     is_editing: Boolean,
     on_back: () -> Unit,
-    on_save: (CampsiteFormValues) -> String?
+    on_save: (CampsiteFormValues) -> String?,
+    existing_image: ImageBitmap? = null,
+    pick_image: ((String?) -> Unit) -> Unit = {}
 ) {
     // Each field remembers what the user typed. They are filled from the campsite once it is found.
     var name by remember(campsite?.UID) { mutableStateOf(campsite?.getName() ?: "") }
@@ -191,7 +234,12 @@ fun campsiteFormContent(
     val tags = remember(campsite?.UID) { mutableStateListOf<String>().apply { addAll(campsite?.tags ?: emptyList()) } }
     var new_tag by remember { mutableStateOf("") }
     var error_message by remember { mutableStateOf<String?>(null) }
-
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    // Photo (US 02.01.02): a newly picked photo, and whether the existing photo was removed.
+    var new_image_base64 by remember(campsite?.UID) { mutableStateOf<String?>(null) }
+    var remove_image by remember(campsite?.UID) { mutableStateOf(false) }
+    val new_image_preview = remember(new_image_base64) { new_image_base64?.let { base64ToImageBitmap(it) } }
+    val image_preview = new_image_preview ?: if (remove_image) null else existing_image
 
     Column(
         modifier = Modifier
@@ -247,6 +295,26 @@ fun campsiteFormContent(
             }
         }
 
+        // Optional photo (US 02.01.02), drawn by CampsiteImage.kt.
+        campsiteImageSection(
+            preview = image_preview,
+            on_choose = {
+                pick_image { picked ->
+                    if (picked == null) {
+                        error_message = "That photo could not be used. Please try another one."
+                    } else {
+                        new_image_base64 = picked
+                        remove_image = false
+                        error_message = null
+                    }
+                }
+            },
+            on_remove = {
+                new_image_base64 = null
+                remove_image = true
+            }
+        )
+
         error_message?.let {
             Text(text = it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("formErrorText"))
         }
@@ -262,7 +330,9 @@ fun campsiteFormContent(
                         description = description.trim(),
                         max_occupancy = max_occupancy_text.trim().toInt(),
                         price = price_text.trim().toFloat(),
-                        tags = tags.toList()
+                        tags = tags.toList(),
+                        new_image_base64 = new_image_base64,
+                        remove_image = remove_image
                     )
                 )
             },
