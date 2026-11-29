@@ -1,7 +1,8 @@
 /**
  * File: Campsite.kt
  * Purpose: Model class representing a campsite listing, including summary and full details,
- * tags, booking dates, ratings, waiting list management, QR code generation, and optional images.
+ * tags, booking dates, ratings, waiting list management, QR code generation, map coordinates,
+ * and optional images.
  *
  * User Stories Addressed:
  * - US 01.01.04: As an entrant, I want to see campsite summary information including name, location, maximum occupancy, and rating.
@@ -16,6 +17,7 @@
  * - US 02.04.04: As a campsite owner, I want to set a booking period.
  * - US 02.04.07: As a campsite owner, I want to optionally set a capacity for my lottery waitlist.
  * - US 03.03.01: As an admin, I want to remove images.
+ * - US 03.09.01, US 03.10.01: As an admin, I want to remove campsite ratings and reviews that violate app policy.
  */
 package com.example.sakuraevents
 /**
@@ -38,6 +40,10 @@ package com.example.sakuraevents
  * @property average_rating Current average star rating of the campsite.
  * @property _waiting_list Backing mutable list of entrants on the lottery waiting list.
  * @property waitlist_capacity Maximum capacity of the waiting list (0 indicates unlimited capacity).
+ * @property _reviews Backing mutable map of entrant UID to written review.
+ * @property image_id ID of the campsite's photo document in the "images" collection ("" means no photo).
+ * @property latitude Optional map latitude coordinate.
+ * @property longitude Optional map longitude coordinate.
  */
 
 class Campsite(
@@ -56,6 +62,9 @@ class Campsite(
     private var _waiting_list: MutableList<Entrant> = mutableListOf(),
     private var waitlist_capacity: Int = 0, // 0 here indicates there is no limit.
     private var _reviews: MutableMap<String, String> = mutableMapOf(),
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    // ID of this campsite's photo document in the Firestore "images" collection ("" means no photo) (US 02.01.02).
+    private var image_id: String = "",
     private var latitude: Double? = null,
     private var longitude: Double? = null
 ) {
@@ -156,7 +165,6 @@ class Campsite(
     fun getLatitude(): Double? {
         return this.latitude
     }
-
     /**
      * Sets the campsite's map latitude (US 02.01.02, US 02.01.03).
      * @param latitude New latitude value, or null to clear.
@@ -164,7 +172,6 @@ class Campsite(
     fun setLatitude(latitude: Double?) {
         this.latitude = latitude
     }
-
     /**
      * Returns the campsite's map longitude, or null if not set (US 02.01.02).
      * @return Longitude as a [Double], or null.
@@ -172,7 +179,6 @@ class Campsite(
     fun getLongitude(): Double? {
         return this.longitude
     }
-
     /**
      * Sets the campsite's map longitude (US 02.01.02, US 02.01.03).
      * @param longitude New longitude value, or null to clear.
@@ -180,7 +186,6 @@ class Campsite(
     fun setLongitude(longitude: Double?) {
         this.longitude = longitude
     }
-
     /**
      * Checks whether both latitude and longitude are set for this campsite.
      * @return true if the campsite has a map location, false otherwise.
@@ -247,6 +252,21 @@ class Campsite(
      */
     fun getQrCode(): String {
         return this.qr_code
+    }
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    /**
+     * Returns the ID of this campsite's photo document in the "images" collection (US 02.01.02).
+     * @return The image document ID, or "" if the campsite has no photo.
+     */
+    fun getImageId(): String {
+        return image_id
+    }
+    /**
+     * Sets the ID of this campsite's photo document in the "images" collection (US 02.01.02, US 02.01.03).
+     * @param image_id The image document ID, or "" to remove the photo.
+     */
+    fun setImageId(image_id: String) {
+        this.image_id = image_id
     }
     /**
      * Adds a descriptive tag to the campsite if not already present (US 02.01.02, US 02.01.03).
@@ -330,7 +350,6 @@ class Campsite(
             _reviews[entrant.UID] = review.trim()
         }
     }
-
     /**
      * Removes an entrant's rating (and its review) and recalculates [average_rating] (US 03.09.01).
      * @param entrant_uid The UID of the entrant whose rating should be removed.
@@ -345,7 +364,6 @@ class Campsite(
             _ratings.map { it.second }.average().toFloat()
         }
     }
-
     /**
      * Removes an entrant's written review while keeping their star score (US 03.10.01).
      * @param entrant_uid The UID of the entrant whose review should be removed.

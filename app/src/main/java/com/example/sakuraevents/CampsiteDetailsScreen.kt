@@ -1,10 +1,10 @@
 /**
  * File: CampsiteDetailsScreen.kt
  * Purpose: Displays full details for a campsite styled to match CampsiteFormScreen,
- * including summary info, tags, map location preview, active lottery info, waitlist
- * join/leave controls, ratings and reviews (with admin moderation), owner/admin
- * management tools (booked dates, waitlist entrants, booking period, capacity, and
- * waitlist messaging), and the campsite QR code.
+ * including summary info, optional campsite photo (CampsiteImage.kt), tags, map location
+ * preview, active lottery info, waitlist join/leave controls, ratings and reviews (with
+ * admin moderation), owner/admin management tools (booked dates, waitlist entrants, booking
+ * period, capacity, and waitlist messaging), and the campsite QR code.
  *
  * Design Pattern: Uses unidirectional data flow and stateless UI separation
  * (`campsiteDetailsScreen` connects to [FirestoreDriver], while `campsiteDetailsContent`
@@ -14,7 +14,7 @@
  * - US 01.01.04, US 01.01.05: View campsite summary and full details.
  * - US 01.01.06, US 01.02.01, US 01.02.02: View active lotteries and join/leave the waiting list.
  * - US 01.13.01, US 01.13.02: View ratings/reviews and navigate to rate a completed stay.
- * - US 02.01.03, US 02.01.04: View and navigate to edit a campsite.
+ * - US 02.01.02, US 02.01.03, US 02.01.04: Display optional photo and view/edit campsite details.
  * - US 02.02.01: Display the campsite's generated QR code for its owner.
  * - US 02.04.04, US 02.04.07: Set booking period and optional waitlist capacity.
  * - US 02.06.01: View currently booked dates for the campsite.
@@ -24,9 +24,9 @@
  * - Feature 7 (Geolocation Support): View the campsite's location text and map preview.
  *
  * Outstanding Issues:
- * - Promotional campsite photos currently show a placeholder icon until Firebase Storage upload is added.
+ * - None.
  */
-// Name: Arhma Ahmed Written with help from Anthropic, Claude (Claude Code), "Build owner campsite screens for US 02.01.01-02.01.04 and US 02.03.01", 2026-11-05
+// Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Build owner campsite screens for US 02.01.01-02.01.04 and US 02.03.01", 2026-11-05
 
 package com.example.sakuraevents
 
@@ -56,10 +56,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -71,8 +73,8 @@ import kotlin.math.roundToInt
 
 /**
  * The campsite details page connected to [FirestoreDriver]. Computes role permissions,
- * finds active lotteries and reservations for this campsite, and passes everything to
- * [campsiteDetailsContent].
+ * loads the campsite photo if present, finds active lotteries and reservations for this
+ * campsite, and passes everything to [campsiteDetailsContent].
  *
  * @param nav_controller The app's [NavController] for moving between screens.
  * @param firestore_driver The [FirestoreDriver] holding loaded campsites, lotteries, and reservations.
@@ -95,6 +97,11 @@ fun campsiteDetailsScreen(
             firestore_driver.getOwnedCampsites(current_user.UID).any { it.UID == campsite_uid }
     val can_manage = is_owner_of_site || current_user?.has_admin_access == true
     val campsite = firestore_driver.campsites[campsite_uid]
+
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    // Fetch the campsite's photo, if it has one (US 02.01.02).
+    val image_id = campsite?.getImageId() ?: ""
+    LaunchedEffect(image_id) { firestore_driver.loadImage(image_id) }
 
     // Name: Devesh Darji
     // The following function / lines of code were generated / modified by Google Gemini Neon Model.
@@ -147,6 +154,7 @@ fun campsiteDetailsScreen(
         // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Show campsite QR code image with zxing for US 02.02.01", 2026-11-26
         // Only the owner of this campsite sees its QR code (US 02.02.01).
         show_qr_code = is_owner_of_site,
+        image = firestore_driver.images[image_id],
         inner_padding = inner_padding,
         active_lotteries = active_lotteries,
         booked_reservations = booked_reservations,
@@ -183,6 +191,7 @@ fun campsiteDetailsScreen(
  * @param sender Campsite owner or admin allowed to message the waitlist, or null.
  * @param on_send_notification Callback invoked when sending a waitlist notification.
  * @param show_qr_code True to show the campsite's QR code image (US 02.02.01).
+ * @param image The campsite's photo (US 02.01.02), or null if none or not loaded yet.
  * @param inner_padding Scaffold padding from the parent layout.
  * @param active_lotteries Lotteries that include this campsite (US 01.01.06).
  * @param booked_reservations Active reservations showing booked dates (US 02.06.01).
@@ -205,6 +214,7 @@ fun campsiteDetailsContent(
     sender: CampsiteOwner? = null,
     on_send_notification: (Notification) -> Unit = {},
     show_qr_code: Boolean = false,
+    image: ImageBitmap? = null,
     inner_padding: PaddingValues,
     active_lotteries: List<Lottery> = emptyList(),
     booked_reservations: List<Reservation> = emptyList(),
@@ -265,25 +275,38 @@ fun campsiteDetailsContent(
                     modifier = Modifier.testTag("detailsCampsiteName")
                 )
 
-                // Promo photo placeholder on the left, key summary facts on the right.
+                // Campsite photo (or placeholder) on the left, key summary facts on the right.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 128.dp, height = 104.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(COLOURS.DARKGREEN.colour),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Landscape,
-                            contentDescription = "Campsite photo placeholder",
-                            tint = Color.White,
-                            modifier = Modifier.size(54.dp)
+                    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+                    // Campsite photo (US 02.01.02), drawn by CampsiteImage.kt when present.
+                    if (image != null) {
+                        campsitePhoto(
+                            image = image,
+                            description = "Photo of ${campsite.getName()}",
+                            modifier = Modifier
+                                .size(width = 128.dp, height = 104.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .testTag("campsiteImage")
                         )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 128.dp, height = 104.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(COLOURS.DARKGREEN.colour),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Landscape,
+                                contentDescription = "Campsite photo placeholder",
+                                tint = Color.White,
+                                modifier = Modifier.size(54.dp)
+                            )
+                        }
                     }
 
                     Column(
