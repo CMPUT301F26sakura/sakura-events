@@ -137,7 +137,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                     AdminCampsiteScreen(
                         campsites = firestoreDriver.campsites.values.toList(),
                         on_remove = { campsite -> firestoreDriver.deleteCampsite(campsite) },
-                        on_back = { nav_controller.popBackStack() },
                         on_edit = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") }
                     )
                 }
@@ -147,7 +146,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                     AdminProfileScreen(
                         profiles = firestoreDriver.all_users.values.toList(),
                         on_remove = { profile -> firestoreDriver.deleteEntrant(profile) },
-                        on_back = { nav_controller.popBackStack() },
                         on_change_role = { profile, new_role ->
                             firestoreDriver.updateUserRole(profile, new_role)
                         }
@@ -159,7 +157,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                     AdminImageScreen(
                         images = listOf("image1.png", "image2.png"),
                         on_remove = { /* TODO */ },
-                        on_back = { nav_controller.popBackStack() }
                     )
                 }
             }
@@ -178,7 +175,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                         // Delete from Firebase
                         firestoreDriver.deleteCampsite(campsite)
                     },
-                    on_back = { nav_controller.popBackStack() },
                     on_edit = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") }
                 )
             }
@@ -189,7 +185,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                         // Delete from Firebase
                         firestoreDriver.deleteEntrant(profile)
                     },
-                    on_back = { nav_controller.popBackStack() },
                     on_change_role = { profile, new_role ->
                         firestoreDriver.updateUserRole(profile, new_role)
                     }
@@ -199,7 +194,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                 AdminImageScreen(
                     images = listOf("image1.png", "image2.png"), // Mock images for now
                     on_remove = { /* TODO in second half */ },
-                    on_back = { nav_controller.popBackStack() }
                 )
             }
 

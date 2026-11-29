@@ -32,14 +32,9 @@ import androidx.compose.foundation.verticalScroll
 
 @Composable
 fun AdminScreen(
-    on_back: () -> Unit = {},
     on_manage_campsites: () -> Unit = {},
     on_manage_profiles: () -> Unit = {},
-    on_manage_images: () -> Unit = {},
-    on_continue_as_entrant: () -> Unit = {},
-    on_continue_as_owner: () -> Unit = {},
-    show_entrant_button: Boolean = true,
-    show_owner_button: Boolean = true
+    on_manage_images: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -48,25 +43,15 @@ fun AdminScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = on_back) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = Color.Black
-                )
-            }
             Text("Admin Dashboard", style = MaterialTheme.typography.headlineMedium)
         }
-
         // Admin management options
         Button(onClick = on_manage_campsites) {
             Text("Manage Campsites")
         }
-
         Button(onClick = on_manage_profiles) {
             Text("Manage Profiles")
         }
-
         Button(onClick = on_manage_images) {
             Text("Manage Images")
         }
@@ -80,13 +65,11 @@ fun AdminScreen(
  * Admins can view the campsites stored in the database.
  *
  * @param campsites List of registered campsites.
- * @param on_back Returns to the admin dashboard.
  */
 @Composable
 fun AdminCampsiteScreen(
     campsites: List<Campsite>,
     on_remove: (Campsite) -> Unit,
-    on_back: () -> Unit,
     on_edit: (Campsite) -> Unit = {}
 ) {
     Column(
@@ -95,7 +78,6 @@ fun AdminCampsiteScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Button(onClick = on_back) { Text("Back") }
         Text("Manage Campsites", style = MaterialTheme.typography.headlineSmall)
 
         if (campsites.isEmpty()) {
@@ -127,13 +109,11 @@ fun AdminCampsiteScreen(
  *
  * @param profiles List of registered profiles.
  * @param on_remove Removes the selected profile.
- * @param on_back Returns to the admin dashboard.
  */
 @Composable
 fun AdminProfileScreen(
     profiles: List<Entrant>,
     on_remove: (Entrant) -> Unit,
-    on_back: () -> Unit,
     innerPadding: PaddingValues = PaddingValues(0.dp),
     on_change_role: (Entrant, Role) -> Unit = { _, _ -> }
 ) {
@@ -144,24 +124,17 @@ fun AdminProfileScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Button(onClick = on_back) {
-            Text("Back")
-        }
-
         Text("Manage Profiles", style = MaterialTheme.typography.headlineSmall)
-
         // Display the details of each user.
         profiles.forEach { profile ->
             Text(profile.getName(), style = MaterialTheme.typography.titleMedium)
             Text(profile.getEmail())
             Text("Role: ${profile.getRole()}")
-
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { on_change_role(profile, Role.ENTRANT) }) { Text("Entrant") }
                 Button(onClick = { on_change_role(profile, Role.OWNER) }) { Text("Owner") }
                 Button(onClick = { on_change_role(profile, Role.ADMIN) }) { Text("Admin") }
             }
-
             // Remove the selected profile from the list.
             Button(
                 onClick = { on_remove(profile) },
@@ -170,7 +143,6 @@ fun AdminProfileScreen(
                 Text("Remove")
             }
         }
-
         if (profiles.isEmpty()) {
             Text("No profiles found.")
         }
@@ -185,29 +157,21 @@ fun AdminProfileScreen(
  *
  * @param images List of uploaded image identifiers.
  * @param on_remove Removes the selected image.
- * @param on_back Returns to the admin dashboard.
  */
 @Composable
 fun AdminImageScreen(
     images: List<String>,
     on_remove: (String) -> Unit,
-    on_back: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .statusBarsPadding()
             .padding(16.dp)
     ) {
-        Button(onClick = on_back) {
-            Text("Back")
-        }
-
         Text("Manage Images")
-
         // Display each image and its Remove button.
         images.forEach { image ->
             Text(image)
-
             // Pass the selected image to the removal function.
             Button(onClick = {
                 on_remove(image)
@@ -215,7 +179,6 @@ fun AdminImageScreen(
                 Text("Remove")
             }
         }
-
         if (images.isEmpty()) {
             Text("No images found.")
         }
