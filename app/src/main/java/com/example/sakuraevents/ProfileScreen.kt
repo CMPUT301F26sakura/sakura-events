@@ -160,7 +160,22 @@ fun profileScreen(
                 test_tag = "edit_profile_button",
                 button_text = "Edit Profile"
             )
-
+            // Entrant reservations and won lottery offers (US 01.04.01-01.04.03, US 01.06.01-01.06.02).
+            if (current_user?.has_entrant_access == true) {
+                val pending_wins = firestore_driver.lotteryOffers.values.count {
+                    it["entrant"] == current_user.UID && it["status"] == "PENDING"
+                }
+                standardButton(
+                    clicked = { nav_controller.navigate("Reservations") },
+                    test_tag = "my_reservations_button",
+                    button_text = "My Reservations"
+                )
+                standardButton(
+                    clicked = { nav_controller.navigate("LotteriesWon") },
+                    test_tag = "lotteries_won_button",
+                    button_text = if (pending_wins > 0) "Lotteries Won ($pending_wins)" else "Lotteries Won"
+                )
+            }
 
             // US 01.13.01: Rate completed campsite reservations.
             if (current_user?.has_entrant_access == true) {

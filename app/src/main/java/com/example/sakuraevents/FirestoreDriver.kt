@@ -2,7 +2,7 @@
  * File: FirestoreDriver.kt
  * Purpose: Manages Firebase Firestore persistence, real-time snapshot listeners,
  * device-based anonymous authentication, and object serialization/deserialization
- * for campsites, entrants, owners, admins, reservations, lotteries, and notifications.
+ * for campsites, entrants, owners, admins, reservations, lotteries, notifications, and images.
  *
  * User Stories Addressed:
  * - US 01.01.03, US 01.01.04, US 01.01.05, US 01.01.06: Load and query campsites and details.
@@ -56,6 +56,11 @@ class FirestoreDriver {
     private val _lottery_owner_uids = mutableStateMapOf<String, String>()
     // Raw lottery documents, kept so lotteries can be rebuilt once their campsites have loaded.
     private val _lottery_docs = mutableMapOf<String, Map<String, Any>>()
+    // Track raw campsite waitlist UIDs and load flags so auto-draw waits until users and campsites finish loading.
+    private val _campsite_waitlist_uids = mutableMapOf<String, List<String>>()
+    private var _users_loaded = false
+    private var _campsites_loaded = false
+    private val _auto_draw_in_flight = mutableSetOf<String>()
 
     val reservations: Map<String, Reservation> get() = _reservations
     val campsites: Map<String, Campsite> get() = _campsites
@@ -198,6 +203,14 @@ class FirestoreDriver {
 
             current_user = current_user_uid?.let { _all_users[it] }
             rebuildNotifications()
+            _users_loaded = true
+            // Refresh campsite waitlists with the newly loaded user objects.
+            _campsites.forEach { (site_uid, site) ->
+                val uids = _campsite_waitlist_uids[site_uid] ?: return@forEach
+                site.waiting_list.toList().forEach { site.removeFromWaitingList(it) }
+                uids.mapNotNull { _all_users[it] }.forEach { site.addToWaitingList(it) }
+            }
+            checkAndAutoDrawLotteries()
         }
 
         campsites_ref.addSnapshotListener { snapshot, error ->
@@ -205,9 +218,12 @@ class FirestoreDriver {
                 return@addSnapshotListener
             }
             _campsites.clear()
+            _campsite_waitlist_uids.clear()
             snapshot?.documents?.forEach() { document ->
                 val campsite: Map<String, Any>? = document.data
                 if (campsite != null) {
+                    val waitlist_uids = (campsite["waiting_list"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                    _campsite_waitlist_uids[document.id] = waitlist_uids
                     val ratings: MutableList<Pair<Entrant, Float>>
                     // I would prefer to do every property inline, but this one was too complex.
                     if ((campsite["ratings"] as List<*>).isEmpty()) {
@@ -255,7 +271,9 @@ class FirestoreDriver {
                         _waiting_list = (campsite["waiting_list"] as List<*>).mapNotNull { (it as? String)?.let { uid -> _all_users[uid] } }.toMutableList(),
                         waitlist_capacity = (campsite["waitlist_capacity"] as Long).toInt(),
                         // Older campsites have no image_id field, so treat a missing one as "no photo" (US 02.01.02).
-                        image_id = campsite["image_id"] as? String ?: ""
+                        image_id = campsite["image_id"] as? String ?: "",
+                        latitude = (campsite["latitude"] as? Number)?.toDouble(),
+                        longitude = (campsite["longitude"] as? Number)?.toDouble()
                     )
                     _all_users.forEach { (uid, user) ->
                         _user_owned_campsite_uids[uid]?.mapNotNull { _campsites[it] }?.forEach { user.addCampsite(it) }
@@ -264,6 +282,8 @@ class FirestoreDriver {
             }
             rebuildNotifications()
             rebuildLotteries()
+            _campsites_loaded = true
+            checkAndAutoDrawLotteries()
         }
 
         // Name: Arham Ahmed
@@ -317,12 +337,16 @@ class FirestoreDriver {
                         // Skip reservations with missing dates.
                         beginning_date = reservation["beginning_date"] as? String ?: return@forEach,
                         end_date = reservation["end_date"] as? String ?: return@forEach,
-                          reservation_state = ReservationState.entries.find {
-                              it.name == reservation["reservation_state"]
-                          } ?: ReservationState.NEW
-
-
+                        reservation_state = ReservationState.entries.find {
+                            it.name == reservation["reservation_state"]
+                        } ?: ReservationState.NEW
                     )
+                    val loaded = _reservations[document.id]!!
+                    // Automatically mark past active stays as COMPLETE so they appear under Past reservations.
+                    if (loaded.getState() == "ACTIVE" && loaded.getEndDate() < todayIsoDate()) {
+                        loaded.setState(ReservationState.COMPLETE)
+                        reservations_ref.document(document.id).update("reservation_state", ReservationState.COMPLETE.name)
+                    }
                 }
             }
         }
@@ -430,6 +454,190 @@ class FirestoreDriver {
             null
         }
     }
+    /**
+     * Checks all loaded lotteries and automatically draws winners for any lottery whose
+     * registration period has ended and has not been drawn yet (US 02.05.01).
+     */
+    // Name: Devesh Darji
+    // The following functions / lines of code were generated / modified by Google Gemini Neon Model.
+    // Prompt: "How do I automatically draw lottery winners after registration ends, send win/loss notifications, reserve dates from a won offer, and cancel reservations in FirestoreDriver?" 2026-11-29
+    // Auto-draws ended lotteries in a Firestore transaction, saves win/loss notifications, books reservations from pending offers, and handles cancellations.
+    private fun checkAndAutoDrawLotteries() {
+        if (!_users_loaded || !_campsites_loaded) return
+        val today = todayIsoDate()
+        _lotteries.values.forEach { lottery ->
+            if (!lottery.isDrawn() &&
+                lottery.hasRegistrationEnded(today) &&
+                lottery.campsites_list.isNotEmpty() &&
+                _auto_draw_in_flight.add(lottery.UID)
+            ) {
+                autoDrawEndedLottery(lottery)
+            }
+        }
+    }
+
+    /**
+     * Atomically marks a lottery as drawn in Firestore, saves PENDING offers for winners,
+     * and persists win/loss notifications for opted-in entrants (US 02.05.01, US 01.03.01, US 01.03.02).
+     *
+     * @param lottery The ended lottery to draw.
+     */
+    private fun autoDrawEndedLottery(lottery: Lottery) {
+        val lottery_ref = lotteries_ref.document(lottery.UID)
+        // Use a transaction so only one device draws winners if multiple users are online.
+        db.runTransaction { transaction ->
+            val doc = transaction.get(lottery_ref)
+            if (!doc.exists() || doc.getBoolean("drawn") == true) return@runTransaction false
+            transaction.update(lottery_ref, "drawn", true)
+            true
+        }.addOnSuccessListener { should_draw ->
+            if (!should_draw) return@addOnSuccessListener
+
+            val pooled = lottery.campsites_list.flatMap { it.waiting_list }.distinctBy { it.UID }
+            val winners = lottery.drawWinners()
+            val winner_uids = winners.map { it.UID }.toSet()
+            val losers = pooled.filter { it.UID !in winner_uids }
+
+            // Create a pending booking offer for every winner.
+            winners.forEach { winner -> saveLotteryOffer(lottery, winner) }
+
+            // Persist win and loss notifications using the lottery owner as sender.
+            val sender = _all_users[_lottery_owner_uids[lottery.UID] ?: ""] ?: current_user ?: return@addOnSuccessListener
+            val first_campsite = lottery.campsites_list.first()
+            val site_names = lottery.campsites_list.joinToString(", ") { it.getName() }
+
+            val win_recipients = optedInRecipients(winners)
+            if (win_recipients.isNotEmpty()) {
+                addNotification(
+                    Notification(
+                        notification_type = NotificationType.LOTTERY_WIN,
+                        sender = sender,
+                        campsite = first_campsite,
+                        title = "You Won the Lottery!",
+                        message = "You were selected for $site_names. Open Lotteries Won in your Profile to book your dates or decline.",
+                        _recipients = win_recipients,
+                        date_sent = todayIsoDate()
+                    )
+                )
+            }
+
+            val loss_recipients = optedInRecipients(losers)
+            if (loss_recipients.isNotEmpty()) {
+                addNotification(
+                    Notification(
+                        notification_type = NotificationType.LOTTERY_LOSS,
+                        sender = sender,
+                        campsite = first_campsite,
+                        title = "Lottery Result",
+                        message = "You were not selected in the lottery for $site_names.",
+                        _recipients = loss_recipients,
+                        date_sent = todayIsoDate()
+                    )
+                )
+            }
+        }.addOnFailureListener {
+            _auto_draw_in_flight.remove(lottery.UID)
+        }
+    }
+
+    /**
+     * Accepts a pending lottery offer, creates an ACTIVE reservation for the chosen campsite
+     * and dates, and sends a confirmation notification (US 01.04.01, US 01.04.02, US 01.05.01).
+     *
+     * @param offerUID Document ID of the winning lottery offer.
+     * @param campsite The chosen campsite from the won lottery.
+     * @param beginning_date Start date ("yyyy-MM-dd") inside the campsite's booking period.
+     * @param end_date End date ("yyyy-MM-dd") inside the campsite's booking period.
+     * @param guest_count Number of guests (1 to max_occupancy).
+     * @return Firebase task for completing the reservation.
+     */
+    fun acceptLotteryOfferAndReserve(
+        offerUID: String,
+        campsite: Campsite,
+        beginning_date: String,
+        end_date: String,
+        guest_count: Int
+    ): Task<Void> {
+        val user = current_user
+            ?: return Tasks.forException(IllegalStateException("User is not signed in"))
+        val offer_ref = lottery_offers_ref.document(offerUID)
+
+        // Atomically mark the offer ACCEPTED so it cannot be booked twice.
+        return db.runTransaction { transaction ->
+            val offer = transaction.get(offer_ref)
+            require(offer.exists()) { "Lottery offer not found." }
+            require(offer.getString("entrant") == user.UID) { "Offer does not belong to you." }
+            require(offer.getString("status") == "PENDING") { "Offer is no longer pending." }
+            val allowed_sites = (offer.get("campsites") as? List<*>)?.map { it.toString() } ?: emptyList()
+            require(campsite.UID in allowed_sites) { "Campsite is not part of this lottery." }
+            transaction.update(offer_ref, "status", "ACCEPTED")
+            null
+        }.continueWithTask { task ->
+            if (!task.isSuccessful) {
+                return@continueWithTask Tasks.forException<Void>(task.exception ?: Exception("Failed to accept offer"))
+            }
+            val new_uid = generateNextUid(_reservations.keys)
+            val reservation = Reservation(
+                UID = new_uid,
+                campsite = campsite,
+                entrant = user,
+                guest_count = guest_count,
+                beginning_date = beginning_date,
+                end_date = end_date,
+                reservation_state = ReservationState.ACTIVE
+            )
+            // Send a reservation confirmation notification if the user has not opted out.
+            if (user.getNotificationsEnabled()) {
+                val owner = _owners.values.firstOrNull { o -> o.owned_campsites.any { it.UID == campsite.UID } } ?: user
+                addNotification(
+                    Notification(
+                        notification_type = NotificationType.RESERVATION_CONFIRMED,
+                        sender = owner,
+                        campsite = campsite,
+                        title = "Reservation Confirmed",
+                        message = "Your stay at ${campsite.getName()} ($beginning_date to $end_date, $guest_count guests) is confirmed.",
+                        _recipients = listOf(user),
+                        date_sent = todayIsoDate()
+                    )
+                )
+            }
+            addReservation(reservation)
+        }
+    }
+
+    /**
+     * Cancels an entrant's active reservation and sends a cancellation confirmation
+     * notification (US 01.07.01, US 01.07.02).
+     *
+     * @param reservation The active reservation to cancel.
+     * @return Firebase task for updating the reservation state.
+     */
+    fun cancelReservation(reservation: Reservation): Task<Void> {
+        val user = current_user
+            ?: return Tasks.forException(IllegalStateException("User is not signed in"))
+        if (reservation.getEntrant().UID != user.UID) {
+            return Tasks.forException(IllegalStateException("This reservation does not belong to you."))
+        }
+        return reservations_ref.document(reservation.UID)
+            .update("reservation_state", ReservationState.CANCELLED.name)
+            .addOnSuccessListener {
+                if (user.getNotificationsEnabled()) {
+                    val campsite = reservation.getCampsite()
+                    val owner = _owners.values.firstOrNull { o -> o.owned_campsites.any { it.UID == campsite.UID } } ?: user
+                    addNotification(
+                        Notification(
+                            notification_type = NotificationType.CANCELLATION_CONFIRMED,
+                            sender = owner,
+                            campsite = campsite,
+                            title = "Reservation Cancelled",
+                            message = "Your reservation at ${campsite.getName()} (${reservation.getBeginningDate()} to ${reservation.getEndDate()}) was cancelled.",
+                            _recipients = listOf(user),
+                            date_sent = todayIsoDate()
+                        )
+                    )
+                }
+            }
+    }
 
 
     /**
@@ -493,7 +701,7 @@ class FirestoreDriver {
         // The following was written with help from Anthropic, Claude (Claude Code), "Add owner campsite support", 2026-11-05
         // Use the campsite's own UID if it already has one, otherwise pick the next free UID.
         val UID: String = if (campsite.UID.isNotBlank()) campsite.UID else generateNextUid(_campsites.keys)
-        val firestore_format = mapOf<String, Any>(
+        val firestore_format = mutableMapOf<String, Any>(
             "name" to campsite.getName(),
             "location" to campsite.getLocation(),
             "description" to campsite.getDescription(),
@@ -506,7 +714,11 @@ class FirestoreDriver {
             "average_rating" to campsite.getAvgRating(),
             "waiting_list" to campsite.waiting_list.map { it.UID },
             "waitlist_capacity" to campsite.getWaitlistCapacity(),
-            "image_id" to campsite.getImageId()) // US 02.01.02, Arham Ahmed
+            "image_id" to campsite.getImageId() // US 02.01.02, Arham Ahmed
+        )
+        // Save map coordinates only when set.
+        campsite.getLatitude()?.let { firestore_format["latitude"] = it }
+        campsite.getLongitude()?.let { firestore_format["longitude"] = it }
         return campsites_ref.document(UID).set(firestore_format)
     }
 
@@ -550,8 +762,12 @@ class FirestoreDriver {
      * @param campsite the edited Campsite. Its UID must not be blank.
      * @return the Firestore Task for the save.
      */
+    // Name: Devesh Darji
+    // The following function / lines of code were generated / modified by Google Gemini Neon Model.
+    // Prompt: "How do I save and load campsite map coordinates in Firestore?" 2026-11-28
+    // Saves and loads optional latitude and longitude values for each campsite.
     fun updateCampsite(campsite: Campsite): Task<Void> {
-        val firestore_format = mapOf<String, Any>(
+        val firestore_format = mutableMapOf<String, Any>(
             "name" to campsite.getName(),
             "location" to campsite.getLocation(),
             "description" to campsite.getDescription(),
@@ -560,11 +776,15 @@ class FirestoreDriver {
             "price" to campsite.getPrice(),
             "tags" to campsite.tags,
             "booking_period_dates" to campsite.booking_period_dates,
-            "ratings" to campsite.ratings.map { (entrant, rating) -> mapOf("UID" to entrant.UID, "score" to rating,"review" to(campsite.reviews[entrant.UID] ?: "")) },
+            "ratings" to campsite.ratings.map { (entrant, rating) -> mapOf("UID" to entrant.UID, "score" to rating, "review" to (campsite.reviews[entrant.UID] ?: "")) },
             "average_rating" to campsite.getAvgRating(),
             "waiting_list" to campsite.waiting_list.map { it.UID },
             "waitlist_capacity" to campsite.getWaitlistCapacity(),
-            "image_id" to campsite.getImageId()) // US 02.01.02, Arham Ahmed
+            "image_id" to campsite.getImageId() // US 02.01.02, Arham Ahmed
+        )
+        // Save map coordinates only when set.
+        campsite.getLatitude()?.let { firestore_format["latitude"] = it }
+        campsite.getLongitude()?.let { firestore_format["longitude"] = it }
         return campsites_ref.document(campsite.UID).set(firestore_format)
     }
 
@@ -706,6 +926,8 @@ class FirestoreDriver {
             "message" to notification.getMessage(),
             "recipients" to notification.recipients.map { it.UID },
             "date_sent" to notification.getDateSent())
+        // Cache locally so back-to-back notifications (e.g. win + loss) get distinct UIDs.
+        _notification_docs[UID] = firestore_format
         return notifications_ref.document(UID).set(firestore_format)
     }
 
@@ -748,7 +970,8 @@ class FirestoreDriver {
                 UID = uid,
                 capacity = (data["capacity"] as? Number)?.toInt() ?: 0,
                 start_time = data["start_time"] as? String ?: "",
-                end_time = data["end_time"] as? String ?: ""
+                end_time = data["end_time"] as? String ?: "",
+                hasDrawn = data["drawn"] as? Boolean ?: false
             )
             (data["campsites"] as? List<*>)
                 ?.mapNotNull { (it as? String)?.let { campsite_uid -> _campsites[campsite_uid] } }
@@ -756,6 +979,7 @@ class FirestoreDriver {
             _lotteries[uid] = lottery
             _lottery_owner_uids[uid] = data["owner"] as? String ?: ""
         }
+        checkAndAutoDrawLotteries()
     }
 
     /**
@@ -771,7 +995,9 @@ class FirestoreDriver {
             "capacity" to lottery.getCapacity(),
             "start_time" to lottery.getStartTime(),
             "end_time" to lottery.getEndTime(),
-            "owner" to owner_uid)
+            "owner" to owner_uid,
+            "drawn" to lottery.isDrawn(),
+        )
     }
 
     /**

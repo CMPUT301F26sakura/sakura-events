@@ -94,7 +94,7 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
     LaunchedEffect(current_user?.role, current_location) {
         if (current_user == null) return@LaunchedEffect
         val blocked =
-            (current_location == "Search" && !current_user.has_entrant_access) ||
+            ((current_location == "Search" || current_location == "Reservations" || current_location == "LotteriesWon") && !current_user.has_entrant_access) ||
                     (current_location == "OwnerCampsites" && !current_user.has_owner_access) ||
                     (current_location == "OwnerLotteries" && !current_user.has_owner_access) ||
                     (current_location?.startsWith("CampsiteForm") == true && !current_user.has_owner_access && !current_user.has_admin_access) ||
@@ -132,6 +132,10 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
             // US 01.04.03: Open the Lotteries Won screen.
             composable("LotteriesWon") {lotteriesWonScreen(firestoreDriver, innerPadding) }
             // Notifications page (US 01.03.01, 01.03.02, 01.10.01, 02.10.02). Written with help from Anthropic, Claude, "Notifications page route", 2026-11-25
+            composable("Profile") { profileScreen(nav_controller, firestoreDriver, innerPadding) }
+            // US 01.04.03: Open the Lotteries Won screen.
+            composable("LotteriesWon") { lotteriesWonScreen(firestoreDriver, innerPadding) }
+            composable("Reservations") { reservationsScreen(nav_controller, firestoreDriver, innerPadding) }
             composable("AdminCampsites") {
                 Box(modifier = Modifier.padding(innerPadding)) {
                     AdminCampsiteScreen(
@@ -320,6 +324,7 @@ fun topBar(nav_controller: NavController, current_location: String?) {
         "Search" to "Search",
         "Profile" to "Profile",
         "LotteriesWon" to "Lotteries Won", // Set the screen title
+        "Reservations" to "My Reservations",
         "Notifications" to "Notifications",
         "OwnerCampsites" to "My Campsites",
         "AdminDashboard" to "Admin Dashboard",
