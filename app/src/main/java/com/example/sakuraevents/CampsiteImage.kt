@@ -306,7 +306,7 @@ fun campsitePhoto(image: ImageBitmap, description: String, modifier: Modifier = 
 @Composable
 fun campsiteImageSection(preview: ImageBitmap?, on_choose: () -> Unit, on_remove: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Photo (optional)", fontWeight = FontWeight.Bold)
+        Text("Photo (optional):", fontWeight = FontWeight.Bold)
         if (preview != null) {
             campsitePhoto(
                 image = preview,
@@ -318,7 +318,7 @@ fun campsiteImageSection(preview: ImageBitmap?, on_choose: () -> Unit, on_remove
             standardButton(
                 clicked = on_choose,
                 test_tag = "chooseImageButton",
-                button_text = if (preview == null) "Choose photo" else "Change photo"
+                button_text = if (preview == null) "Choose Photo" else "Change Photo"
             )
             if (preview != null) {
                 standardButton(
