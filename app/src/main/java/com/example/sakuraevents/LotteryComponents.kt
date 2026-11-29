@@ -1,11 +1,11 @@
 /**
- * Purpose: 
- * Contains reusable UI components for the Lottery management system. This file currently 
+ * Purpose:
+ * Contains reusable UI components for the Lottery management system. This file currently
  * houses the UI for setting the number of lottery winners.
- * 
+ *
  * User Stories Addressed:
  * - US 02.04.05: As a campsite owner, I want to set the number of lottery winners.
- * 
+ *
  * Outstanding Issues:
  * - None.
  */
@@ -90,24 +90,66 @@ fun LotteryCapacityField(
         }
     }
 }
+/**
+ * Checks whether an entrant is allowed to join or leave a campsite's lottery waitlist today.
+ * Joining/leaving is allowed only during an active lottery's registration period and never
+ * during the campsite's booking period (US 01.02.01, US 01.02.02).
+ *
+ * @param campsite The campsite to check.
+ * @param lotteries Lotteries attached to this campsite.
+ * @param today Current date in "yyyy-MM-dd" format.
+ * @return true if the waitlist is open today.
+ */
+fun canJoinOrLeaveLottery(
+    campsite: Campsite,
+    lotteries: List<Lottery>,
+    today: String = todayIsoDate()
+): Boolean {
+    // Never allow joining during the owner's booking period.
+    if (today in campsite.booking_period_dates) return false
+    return lotteries.any { it.isRegistrationOpen(today) }
+}
+/**
+ * Displays the waitlist status and Join/Leave buttons for a campsite lottery.
+ *
+ * @param campsite The campsite whose waiting list is displayed.
+ * @param entrant The signed-in entrant, or null.
+ * @param onCampsiteChanged Called to save waitlist updates to Firestore.
+ * @param active_lotteries Lotteries linked to this campsite; pass null only in legacy tests.
+ * @param modifier Optional Compose modifier.
+ */
 @Composable
 fun JoinLotterySection(
     campsite: Campsite,
     entrant: Entrant?,
     onCampsiteChanged: (Campsite) -> Unit,
+    active_lotteries: List<Lottery>? = null,
     modifier: Modifier = Modifier
 ) {
+    val today = todayIsoDate()
     val current_count = campsite.waiting_list.size
-    //val max_occupancy = campsite.getMaxOccupancy()
     val waitlist_cap = campsite.getWaitlistCapacity()
 
     val joined_entrant = entrant?.let { e ->
         campsite.waiting_list.firstOrNull { it.UID == e.UID }
     }
     val is_already_joined = joined_entrant != null
-    val reached_max_occupancy = current_count >= waitlist_cap
+    // 0 means unlimited capacity (US 02.04.07).
     val reached_waitlist_cap = waitlist_cap > 0 && current_count >= waitlist_cap
-    val can_join = entrant != null && !is_already_joined && !reached_max_occupancy && !reached_waitlist_cap
+    val registration_open = active_lotteries == null || canJoinOrLeaveLottery(campsite, active_lotteries, today)
+
+    val can_join = entrant != null && registration_open && !is_already_joined && !reached_waitlist_cap
+    val can_leave = is_already_joined && registration_open
+
+    val status_message = when {
+        active_lotteries == null -> null
+        today in campsite.booking_period_dates -> "Booking period is active. Waitlist is closed."
+        active_lotteries.isEmpty() -> "No active lottery scheduled for this campsite."
+        registration_open -> "Registration is open! You can join or leave the waitlist."
+        active_lotteries.any { it.isDrawn() || it.hasRegistrationEnded(today) } ->
+            "Registration has ended. Winners have been drawn."
+        else -> "Registration has not started yet."
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -115,8 +157,16 @@ fun JoinLotterySection(
     ) {
         Column(modifier = Modifier.testTag("lottery_waiting_list_info")) {
             Text(text = "Lottery Waiting List", fontWeight = FontWeight.Bold)
-            //Text(text = "$current_count / $max_occupancy entrants")
-            Text(text = "$current_count / $waitlist_cap entrants")
+            Text(
+                text = if (waitlist_cap == 0) {
+                    "$current_count entrants (no limit)"
+                } else {
+                    "$current_count / $waitlist_cap entrants"
+                }
+            )
+            if (status_message != null) {
+                Text(text = status_message)
+            }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -136,7 +186,8 @@ fun JoinLotterySection(
                 Text(
                     when {
                         is_already_joined -> "Joined Lottery"
-                        reached_max_occupancy || reached_waitlist_cap -> "Lottery Full"
+                        !registration_open -> "Registration Closed"
+                        reached_waitlist_cap -> "Lottery Full"
                         entrant == null -> "No Entrant Signed In"
                         else -> "Join Lottery"
                     }
@@ -150,7 +201,11 @@ fun JoinLotterySection(
                         onCampsiteChanged(campsite)
                     }
                 },
-                enabled = is_already_joined,
+                enabled = can_leave,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.Red,
+                    contentColor = Color.White
+                ),
                 modifier = Modifier.testTag("leave_lottery_button")
             ) {
                 Text("Leave Lottery")

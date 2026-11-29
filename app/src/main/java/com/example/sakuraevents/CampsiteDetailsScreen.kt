@@ -129,6 +129,12 @@ fun campsiteDetailsScreen(
     } else {
         null
     }
+    // Check if the signed-in entrant has a pending win for this campsite.
+    val has_pending_win = current_user != null && firestore_driver.lotteryOffers.values.any { offer ->
+        offer["entrant"] == current_user.UID &&
+                offer["status"] == "PENDING" &&
+                (offer["campsites"] as? List<*>)?.any { it.toString() == campsite_uid } == true
+    }
 
     // Name: Devesh Darji
     // The following function / lines of code were generated / modified by Google Gemini Neon Model.
@@ -171,7 +177,9 @@ fun campsiteDetailsScreen(
                 campsite.removeReview(entrant_uid)
                 firestore_driver.updateCampsite(campsite)
             }
-        }
+        },
+        has_pending_win = has_pending_win,
+        on_open_lotteries_won = { nav_controller.navigate("LotteriesWon") }
     )
 }
 
@@ -221,7 +229,9 @@ fun campsiteDetailsContent(
     completed_reservation_uid: String? = null,
     on_rate_campsite: (String) -> Unit = {},
     on_remove_rating: (String) -> Unit = {},
-    on_remove_review: (String) -> Unit = {}
+    on_remove_review: (String) -> Unit = {},
+    has_pending_win: Boolean = false,
+    on_open_lotteries_won: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -445,8 +455,22 @@ fun campsiteDetailsContent(
                         JoinLotterySection(
                             campsite = campsite,
                             entrant = entrant,
-                            onCampsiteChanged = on_campsite_changed
+                            onCampsiteChanged = on_campsite_changed,
+                            active_lotteries = active_lotteries
                         )
+                    }
+
+                    if (has_pending_win) {
+                        Button(
+                            onClick = on_open_lotteries_won,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = COLOURS.DARKGREEN.colour,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier.testTag("detailsOpenLotteriesWonButton")
+                        ) {
+                            Text("You Won! Reserve Dates or Decline")
+                        }
                     }
                 }
             }
