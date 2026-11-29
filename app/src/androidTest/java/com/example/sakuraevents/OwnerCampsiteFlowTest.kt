@@ -25,7 +25,9 @@
 
 package com.example.sakuraevents
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,10 +44,13 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+
+// Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Fix OwnerCampsiteFlowTest compile errors for inner_padding", 2026-11-28
+/** campsiteDetailsContent needs the Scaffold's inner padding; these tests have no Scaffold, so they pass none. */
+private val NO_PADDING = PaddingValues(0.dp)
 
 /**
  * Stands in for the app's navigation during tests. It shows one owner screen at a time and
@@ -84,7 +89,8 @@ private fun ownerScreensHost(owner: CampsiteOwner) {
         "details" -> campsiteDetailsContent(
             campsite = selected_campsite,
             on_back = { page = "list" },
-            on_edit = { page = "edit" }
+            on_edit = { page = "edit" },
+            inner_padding = NO_PADDING
         )
         "edit" -> campsiteFormContent(
             campsite = selected_campsite,
@@ -208,7 +214,7 @@ class OwnerCampsiteFlowTest {
 
         compose_rule.onNodeWithTag("campsiteRow_camp1").performClick()
 
-        compose_rule.onNodeWithText("Campsite Details").assertIsDisplayed()
+        // The "Campsite Details" title is drawn by MainNavigator's shared topBar, not this screen, so it is not checked here.
         compose_rule.onNodeWithText("Pine Valley").assertIsDisplayed()
         compose_rule.onNodeWithText("Jasper, AB").assertIsDisplayed()
         compose_rule.onNodeWithText("Fire pits and showers").assertIsDisplayed()
@@ -252,7 +258,8 @@ class OwnerCampsiteFlowTest {
     fun ownerSeesCampsiteQrCode() {
         val campsite = makeCampsite("camp1", "Pine Valley")
         compose_rule.setContent {
-            campsiteDetailsContent(campsite = campsite, on_back = {}, on_edit = {}, show_qr_code = true)
+            campsiteDetailsContent(campsite = campsite, on_back = {}, on_edit = {}, show_qr_code = true,
+                inner_padding = NO_PADDING)
         }
 
         compose_rule.onNodeWithTag("campsiteQrCode").performScrollTo().assertIsDisplayed()
@@ -266,7 +273,7 @@ class OwnerCampsiteFlowTest {
     fun nonOwnerDoesNotSeeCampsiteQrCode() {
         compose_rule.setContent {
             campsiteDetailsContent(campsite = makeCampsite("camp1", "Pine Valley"), on_back = {}, on_edit = {},
-                show_edit = false)
+                show_edit = false, inner_padding = NO_PADDING)
         }
 
         compose_rule.onNodeWithText("Pine Valley").assertIsDisplayed()
@@ -276,21 +283,17 @@ class OwnerCampsiteFlowTest {
     // Name: Arham Ahmed
     // The test below was written with help from Anthropic, Claude (Claude Code), "Show Signing in until anonymous sign-in finishes on owner screens", 2026-11-26
     /**
-     * Before sign-in finishes, owner screens show a "Signing in…" page with their title instead of
-     * another owner's data, and the back arrow still works.
+     * Before sign-in finishes, owner screens show a "Signing in…" page instead of another owner's data.
+     * The title and back arrow are drawn by MainNavigator's shared topBar, so they are not checked here.
+     * (Updated 2026-11-28 by Arham Ahmed with help from Anthropic, Claude (Claude Code), "Fix OwnerCampsiteFlowTest compile errors for inner_padding".)
      */
     @Test
-    fun signingInPageShowsMessageAndBackWorks() {
-        var went_back = false
+    fun signingInPageShowsMessage() {
         compose_rule.setContent {
-            signingInContent("My Campsites") { went_back = true }
+            signingInContent("My Campsites") {}
         }
 
         compose_rule.onNodeWithTag("signingInText").assertIsDisplayed().assertTextEquals("Signing in…")
-        compose_rule.onNodeWithText("My Campsites").assertIsDisplayed()
         compose_rule.onNodeWithTag("registerCampsiteButton").assertDoesNotExist()
-
-        compose_rule.onNodeWithContentDescription("Back").performClick()
-        assertTrue(went_back)
     }
 }

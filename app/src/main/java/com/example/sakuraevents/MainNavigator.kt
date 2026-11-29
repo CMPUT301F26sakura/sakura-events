@@ -119,7 +119,9 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
         // put your US stories code under
         NavHost(navController = nav_controller, startDestination = "Home") {
             composable("Home") { homeScreen(modifier, innerPadding) }
-            composable("Search") { searchScreen(nav_controller, firestoreDriver.campsites.values.toList(), modifier, innerPadding) }
+            // Campsite photos on search cards (US 02.01.02). Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+            composable("Search") { searchScreen(nav_controller, firestoreDriver.campsites.values.toList(), modifier, innerPadding,
+                images = firestoreDriver.images, on_load_image = { firestoreDriver.loadImage(it) }) }
             // Allows entrants to rate and review a campsite after completing their reservation.
             composable("Rating/{reservationUID}") { backStackEntry ->
                 val reservationUID = backStackEntry.arguments ?.getString("reservationUID")
@@ -135,7 +137,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                     AdminCampsiteScreen(
                         campsites = firestoreDriver.campsites.values.toList(),
                         on_remove = { campsite -> firestoreDriver.deleteCampsite(campsite) },
-                        on_back = { nav_controller.popBackStack() },
                         on_edit = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") }
                     )
                 }
@@ -145,7 +146,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                     AdminProfileScreen(
                         profiles = firestoreDriver.all_users.values.toList(),
                         on_remove = { profile -> firestoreDriver.deleteEntrant(profile) },
-                        on_back = { nav_controller.popBackStack() },
                         on_change_role = { profile, new_role ->
                             firestoreDriver.updateUserRole(profile, new_role)
                         }
@@ -157,7 +157,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                     AdminImageScreen(
                         images = listOf("image1.png", "image2.png"),
                         on_remove = { /* TODO */ },
-                        on_back = { nav_controller.popBackStack() }
                     )
                 }
             }
@@ -176,7 +175,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                         // Delete from Firebase
                         firestoreDriver.deleteCampsite(campsite)
                     },
-                    on_back = { nav_controller.popBackStack() },
                     on_edit = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") }
                 )
             }
@@ -187,7 +185,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                         // Delete from Firebase
                         firestoreDriver.deleteEntrant(profile)
                     },
-                    on_back = { nav_controller.popBackStack() },
                     on_change_role = { profile, new_role ->
                         firestoreDriver.updateUserRole(profile, new_role)
                     }
@@ -197,7 +194,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                 AdminImageScreen(
                     images = listOf("image1.png", "image2.png"), // Mock images for now
                     on_remove = { /* TODO in second half */ },
-                    on_back = { nav_controller.popBackStack() }
                 )
             }
 
