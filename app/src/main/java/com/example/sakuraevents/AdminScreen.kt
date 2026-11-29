@@ -109,12 +109,11 @@ fun AdminCampsiteScreen(
  * Admins can view and remove entrants, owners, and admins.
  *
  * @param profiles List of registered profiles.
- * @param on_remove Removes the selected profile.
  */
 @Composable
 fun AdminProfileScreen(
     profiles: List<Entrant>,
-    on_remove: (Entrant) -> Unit,
+    //on_remove: (Entrant) -> Unit,
     innerPadding: PaddingValues = PaddingValues(0.dp),
     //on_change_role: (Entrant, Role) -> Unit = { _, _ -> },
     nav_controller: NavController

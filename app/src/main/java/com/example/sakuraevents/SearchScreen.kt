@@ -176,108 +176,111 @@ fun searchScreen(
                             .fillMaxSize()
                             .weight(1f)
                     ) {
-                        if (search_list is CampsitesList) {
-                            selectableItems("Locations", possible_locations, selected_locations)
+                        when (search_list) {
+                            is CampsitesList -> {
+                                selectableItems("Locations", possible_locations, selected_locations)
 
-                            item { Text("Minimum Occupancy:", Modifier.padding(top = 16.dp)) }
-                            item {
-                                HorizontalDivider(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = 6.dp), thickness = 2.dp
-                                )
-                            }
-                            item {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Slider(
-                                        value = selected_occupancy,
-                                        onValueChange = { selected_occupancy = it },
-                                        // Name: Devesh Darji
-                                        // The following function / lines of code were generated / modified by Google Gemini Neon Model.
-                                        // Prompt: "How do I prevent SearchScreen from crashing when campsites are empty or still loading?" 2026-11-22
-                                        // Replaced sortedDescending()[0] with maxOfOrNull { it.getMaxOccupancy() } ?: 1 to prevent IndexOutOfBoundsException.
-                                        valueRange = 0f..highest_occupancy.toFloat(),
-                                        steps = (highest_occupancy - 1).coerceAtLeast(0),
-                                        // Opening search while campsites are still loaading won't crash with IndexOutOfBoundsException
-                                        modifier = Modifier.weight(0.9f)
-                                    )
-                                    Text(
-                                        text = selected_occupancy.roundToInt().toString(),
-                                        Modifier.weight(0.1f)
+                                item { Text("Minimum Occupancy:", Modifier.padding(top = 16.dp)) }
+                                item {
+                                    HorizontalDivider(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 6.dp), thickness = 2.dp
                                     )
                                 }
-                            }
-
-                            item { Spacer(Modifier.padding(top = 16.dp)) }
-                            selectableItems("Tags", possible_tags, selected_tags)
-
-
-                            item { Text("Booking Date:", Modifier.padding(top = 16.dp)) }
-                            item {
-                                HorizontalDivider(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = 6.dp),
-                                    thickness = 2.dp
-                                )
-                            }
-                            item {
-                                val date_label = when {
-                                    selected_start_date == null -> "Any date"
-                                    selected_start_date == selected_end_date -> selected_start_date!!
-                                    else -> "$selected_start_date to $selected_end_date"
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(text = date_label)
+                                item {
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        standardButton(
-                                            { show_date_picker = true },
-                                            "DateFilterButton",
-                                            "Select Date"
+                                        Slider(
+                                            value = selected_occupancy,
+                                            onValueChange = { selected_occupancy = it },
+                                            // Name: Devesh Darji
+                                            // The following function / lines of code were generated / modified by Google Gemini Neon Model.
+                                            // Prompt: "How do I prevent SearchScreen from crashing when campsites are empty or still loading?" 2026-11-22
+                                            // Replaced sortedDescending()[0] with maxOfOrNull { it.getMaxOccupancy() } ?: 1 to prevent IndexOutOfBoundsException.
+                                            valueRange = 0f..highest_occupancy.toFloat(),
+                                            steps = (highest_occupancy - 1).coerceAtLeast(0),
+                                            // Opening search while campsites are still loaading won't crash with IndexOutOfBoundsException
+                                            modifier = Modifier.weight(0.9f)
                                         )
-                                        if (selected_start_date != null) {
-                                            TextButton(onClick = {
-                                                selected_start_date = null
-                                                selected_end_date = null
-                                            }) {
-                                                Text("Clear")
+                                        Text(
+                                            text = selected_occupancy.roundToInt().toString(),
+                                            Modifier.weight(0.1f)
+                                        )
+                                    }
+                                }
+
+                                item { Spacer(Modifier.padding(top = 16.dp)) }
+                                selectableItems("Tags", possible_tags, selected_tags)
+
+
+                                item { Text("Booking Date:", Modifier.padding(top = 16.dp)) }
+                                item {
+                                    HorizontalDivider(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 6.dp),
+                                        thickness = 2.dp
+                                    )
+                                }
+                                item {
+                                    val date_label = when {
+                                        selected_start_date == null -> "Any date"
+                                        selected_start_date == selected_end_date -> selected_start_date!!
+                                        else -> "$selected_start_date to $selected_end_date"
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(text = date_label)
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            standardButton(
+                                                { show_date_picker = true },
+                                                "DateFilterButton",
+                                                "Select Date"
+                                            )
+                                            if (selected_start_date != null) {
+                                                TextButton(onClick = {
+                                                    selected_start_date = null
+                                                    selected_end_date = null
+                                                }) {
+                                                    Text("Clear")
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
-                        else if (search_list is ProfilesList) {
-                            selectableItems(
-                                "Roles",
-                                listOf(Role.ENTRANT.name, Role.OWNER.name, Role.ADMIN.name),
-                                selected_roles)
-                        }
 
-
+                            is ProfilesList -> {
+                                selectableItems(
+                                    "Roles",
+                                    listOf(Role.ENTRANT.name, Role.OWNER.name, Role.ADMIN.name),
+                                    selected_roles
+                                )
+                            }
+                        }
                     }
-
                     standardButton(
                         {
-                            if (search_list is CampsitesList) {
-                                location_filters.clear()
-                                location_filters.addAll(selected_locations)
-                                occupancy_filter = selected_occupancy.toInt()
-                                tag_filters.clear()
-                                tag_filters.addAll(selected_tags)
-                                date_filter_start = selected_start_date
-                                date_filter_end = selected_end_date
-                            }
-                            else if (search_list is ProfilesList) {
-                                role_filters.clear()
-                                role_filters.addAll(selected_roles)
+                            when (search_list) {
+                                is CampsitesList -> {
+                                    location_filters.clear()
+                                    location_filters.addAll(selected_locations)
+                                    occupancy_filter = selected_occupancy.toInt()
+                                    tag_filters.clear()
+                                    tag_filters.addAll(selected_tags)
+                                    date_filter_start = selected_start_date
+                                    date_filter_end = selected_end_date
+                                }
+                                is ProfilesList -> {
+                                    role_filters.clear()
+                                    role_filters.addAll(selected_roles)
+                                }
                             }
                             scope.launch { showFilterScreen.close() }
                         },
@@ -317,40 +320,43 @@ fun searchScreen(
             ) {
                 standardButton(
                     {
-                        if (search_list is CampsitesList) {
-                            selected_locations.clear()
-                            selected_locations.addAll(location_filters)
-                            selected_occupancy = occupancy_filter.toFloat()
-                            selected_tags.clear()
-                            selected_tags.addAll(tag_filters)
-                            selected_start_date = date_filter_start
-                            selected_end_date = date_filter_end
-                        }
-                        else if (search_list is ProfilesList) {
-                            selected_roles.clear()
-                            selected_roles.addAll(role_filters)
+                        when (search_list) {
+                            is CampsitesList -> {
+                                selected_locations.clear()
+                                selected_locations.addAll(location_filters)
+                                selected_occupancy = occupancy_filter.toFloat()
+                                selected_tags.clear()
+                                selected_tags.addAll(tag_filters)
+                                selected_start_date = date_filter_start
+                                selected_end_date = date_filter_end
+                            }
+                            is ProfilesList -> {
+                                selected_roles.clear()
+                                selected_roles.addAll(role_filters)
+                            }
                         }
 
                         scope.launch { showFilterScreen.open() }
                     },
                     "FilterButton",
                     "Filters",
-                    Icons.Default.FilterList
+                    icon = Icons.Default.FilterList
                 )
                 standardButton(
                     {
                         search_bar = ""
-                        if (search_list is CampsitesList) {
-                            location_filters.clear()
-                            occupancy_filter = 0
-                            tag_filters.clear()
-                            date_filter_start = null
-                            date_filter_end = null
+                        when (search_list) {
+                            is CampsitesList -> {
+                                location_filters.clear()
+                                occupancy_filter = 0
+                                tag_filters.clear()
+                                date_filter_start = null
+                                date_filter_end = null
+                            }
+                            is ProfilesList -> {
+                                role_filters.clear()
+                            }
                         }
-                        else if (search_list is ProfilesList) {
-                            role_filters.clear()
-                        }
-
                     },
                     "ClearFilters",
                     "Clear Filters"
@@ -362,7 +368,6 @@ fun searchScreen(
                         is CampsitesList -> search_list.campsites
                         is ProfilesList -> search_list.profiles
                     }
-
                 ) { item ->
                     Spacer(modifier = Modifier.height(12.dp))
                     when (item) {
@@ -530,8 +535,8 @@ private fun displayProfiles(
                 .fillMaxWidth()
                 .padding(horizontal = 15.dp, vertical = 0.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(COLOURS.GREEN.colour),
-                //.clickable(onClick = { nav_controller.navigate("CampsiteDetailScreen/${campsite.UID}") }),
+                .background(COLOURS.GREEN.colour)
+                .clickable(onClick = { nav_controller.navigate("ProfileFormScreen/${profile.UID}") }),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
