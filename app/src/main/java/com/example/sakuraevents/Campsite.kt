@@ -38,6 +38,8 @@ package com.example.sakuraevents
  * @property average_rating Current average star rating of the campsite.
  * @property _waiting_list Backing mutable list of entrants on the lottery waiting list.
  * @property waitlist_capacity Maximum capacity of the waiting list (0 indicates unlimited capacity).
+ * @property _reviews Backing mutable map of entrant UID to written review.
+ * @property image_id ID of the campsite's photo document in the "images" collection ("" means no photo).
  */
 
 class Campsite(
@@ -55,7 +57,10 @@ class Campsite(
     private var average_rating: Float = 0.0f,
     private var _waiting_list: MutableList<Entrant> = mutableListOf(),
     private var waitlist_capacity: Int = 0, // 0 here indicates there is no limit.
-    private var _reviews: MutableMap<String, String> = mutableMapOf()
+    private var _reviews: MutableMap<String, String> = mutableMapOf(),
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    // ID of this campsite's photo document in the Firestore "images" collection ("" means no photo) (US 02.01.02).
+    private var image_id: String = ""
 ) {
 
     val tags: List<String> get() = _tags
@@ -206,6 +211,21 @@ class Campsite(
      */
     fun getQrCode(): String {
         return this.qr_code
+    }
+    // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+    /**
+     * Returns the ID of this campsite's photo document in the "images" collection (US 02.01.02).
+     * @return The image document ID, or "" if the campsite has no photo.
+     */
+    fun getImageId(): String {
+        return image_id
+    }
+    /**
+     * Sets the ID of this campsite's photo document in the "images" collection (US 02.01.02, US 02.01.03).
+     * @param image_id The image document ID, or "" to remove the photo.
+     */
+    fun setImageId(image_id: String) {
+        this.image_id = image_id
     }
     /**
      * Adds a descriptive tag to the campsite if not already present (US 02.01.02, US 02.01.03).
