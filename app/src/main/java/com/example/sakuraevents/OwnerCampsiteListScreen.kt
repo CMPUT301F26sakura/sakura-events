@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -126,7 +127,8 @@ fun ownerCampsiteListScreen(nav_controller: NavController, firestore_driver: Fir
         on_edit = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") },
         on_delete = { campsite -> firestore_driver.deleteCampsite(campsite) },
         show_delete = firestore_driver.current_user?.has_admin_access == true,
-        on_my_lotteries = { nav_controller.navigate("OwnerLotteries") }
+        on_my_lotteries = { nav_controller.navigate("OwnerLotteries") },
+        nav_controller
 
     )
 }
@@ -156,7 +158,8 @@ fun ownerCampsiteListContent(
     on_edit: (Campsite) -> Unit = {},
     on_delete: (Campsite) -> Unit = {},
     show_delete: Boolean = false,
-    on_my_lotteries: () -> Unit = {}
+    on_my_lotteries: () -> Unit = {},
+    nav_controller: NavController
 ) {
     Column(
         modifier = Modifier
@@ -164,47 +167,28 @@ fun ownerCampsiteListContent(
             .fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-//            if (!owner_found) {
-//                Text("Owner \"$TEST_OWNER_UID\" was not found.")
-//                if (show_debug_button) {
-//                    Button(onClick = on_create_test_owner) {
-//                        Text("Create test owner (debug)")
-//                    }
-//                }
-//                return@Column
-//            }
 
         // Name: Arham Ahmed
         // Written with help from Anthropic, Claude (Claude Code), "Build owner lottery listing screen for US 02.04.01-02.04.03 and US 02.04.06", 2026-11-26
         // "My Lotteries" sits next to "Register campsite" so owners can list their campsites in a lottery.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = on_register, modifier = Modifier.testTag("registerCampsiteButton")) {
-                Text("Register campsite")
-            }
-            Button(onClick = on_my_lotteries, modifier = Modifier.testTag("myLotteriesButton")) {
-                Text("My Lotteries")
-            }
+        Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+            standardButton(
+                clicked = on_register,
+                test_tag = "registerCampsiteButton",
+                button_text = "Register campsite")
+            standardButton(
+                clicked = on_my_lotteries,
+                test_tag = "myLotteriesButton",
+                button_text = "My Lotteries")
         }
 
         if (campsites.isEmpty()) {
             Text("You have no campsites yet.")
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(campsites, key = { it.UID }) { campsite ->
-                    val delete_action: (() -> Unit)? = if (show_delete) ({ on_delete(campsite) }) else null
-                    campsiteListItem(
-                        campsite = campsite,
-                        on_click = { on_campsite_click(campsite) },
-                        on_edit = { on_edit(campsite) },
-                        on_delete = delete_action
-                    )
-                }
-            }
+            searchScreen(
+                nav_controller = nav_controller,
+                campsites = campsites,
+                innerPadding = PaddingValues(0.dp))
         }
     }
 }
