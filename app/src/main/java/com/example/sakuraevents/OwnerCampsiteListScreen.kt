@@ -58,33 +58,6 @@ fun signingInContent(title: String, on_back: () -> Unit) {
 }
 
 /**
- * The top bar used by the owner campsite screens: a title in the middle and a back arrow
- * on the left.
- *
- * @param title the text shown in the middle of the bar.
- * @param on_back what to do when the back arrow is tapped.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ownerTopBar(title: String, on_back: () -> Unit) {
-    CenterAlignedTopAppBar(
-        title = { Text(title) },
-        navigationIcon = {
-            IconButton(onClick = on_back) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = Color.Black
-                )
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = COLOURS.LIGHTYELLOW.colour
-        )
-    )
-}
-
-/**
  * The "My Campsites" page used by the app. Looks up the current owner and their campsites in
  * FirestoreDriver. If the test owner does not exist yet, debug builds show a button that creates it.
  *
