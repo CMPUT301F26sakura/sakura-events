@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.navigation.NavController
 
 /**
  * File: AdminScreen.kt
@@ -108,25 +109,26 @@ fun AdminCampsiteScreen(
  * Admins can view and remove entrants, owners, and admins.
  *
  * @param profiles List of registered profiles.
- * @param on_remove Removes the selected profile.
  */
 @Composable
 fun AdminProfileScreen(
     profiles: List<Entrant>,
-    on_remove: (Entrant) -> Unit,
+    //on_remove: (Entrant) -> Unit,
     innerPadding: PaddingValues = PaddingValues(0.dp),
-    on_change_role: (Entrant, Role) -> Unit = { _, _ -> }
+    //on_change_role: (Entrant, Role) -> Unit = { _, _ -> },
+    nav_controller: NavController
 ) {
     Column(
         modifier = Modifier
             .padding(innerPadding)
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
+            .padding(16.dp),
+            //.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text("Manage Profiles", style = MaterialTheme.typography.headlineSmall)
+        searchScreen(nav_controller,  ProfilesList(profiles))
         // Display the details of each user.
-        profiles.forEach { profile ->
+        /*profiles.forEach { profile ->
             Text(profile.getName(), style = MaterialTheme.typography.titleMedium)
             Text(profile.getEmail())
             Text("Role: ${profile.getRole()}")
@@ -145,7 +147,7 @@ fun AdminProfileScreen(
         }
         if (profiles.isEmpty()) {
             Text("No profiles found.")
-        }
+        }*/
     }
 }
 
