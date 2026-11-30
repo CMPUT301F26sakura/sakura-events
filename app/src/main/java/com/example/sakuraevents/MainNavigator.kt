@@ -148,10 +148,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                 Box(modifier = Modifier.padding(innerPadding)) {
                     AdminProfileScreen(
                         profiles = firestoreDriver.all_users.values.toList(),
-                        //on_remove = { profile -> firestoreDriver.deleteEntrant(profile) },
-                        //on_change_role = { profile, new_role ->
-                        //    firestoreDriver.updateUserRole(profile, new_role)
-                        //},
                         nav_controller = nav_controller
                     )
                 }
