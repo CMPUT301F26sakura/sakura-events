@@ -46,7 +46,7 @@ fun PolicyScreen() {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF006400))
+                .background(Color(0xFF62B266))
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(40.dp)
         ) {
@@ -99,7 +99,7 @@ fun PolicyScreen() {
                     ){
                         Text(
                             text = "${index + 1}",
-                            color = Color(0xFF006400),
+                            color = Color(0xFF62B266),
                             fontWeight = FontWeight.Bold
                         )
                     }

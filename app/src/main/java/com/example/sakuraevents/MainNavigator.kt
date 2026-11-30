@@ -94,7 +94,7 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
     LaunchedEffect(current_user?.role, current_location) {
         if (current_user == null) return@LaunchedEffect
         val blocked =
-            (current_location == "Search" && !current_user.has_entrant_access) ||
+            ((current_location == "Search" || current_location == "Reservations" || current_location == "LotteriesWon") && !current_user.has_entrant_access) ||
                     (current_location == "OwnerCampsites" && !current_user.has_owner_access) ||
                     (current_location == "OwnerLotteries" && !current_user.has_owner_access) ||
                     (current_location?.startsWith("CampsiteForm") == true && !current_user.has_owner_access && !current_user.has_admin_access) ||
@@ -119,7 +119,9 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
         // put your US stories code under
         NavHost(navController = nav_controller, startDestination = "Home") {
             composable("Home") { homeScreen(modifier, innerPadding) }
-            composable("Search") { searchScreen(nav_controller, firestoreDriver.campsites.values.toList(), modifier, innerPadding) }
+            // Campsite photos on search cards (US 02.01.02). Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Optional campsite image stored as Base64 in Firestore for US 02.01.02", 2026-11-28
+            composable("Search") { searchScreen(nav_controller, CampsitesList(firestoreDriver.campsites.values.toList()), modifier = modifier, innerPadding = innerPadding,
+                images = firestoreDriver.images, on_load_image = { firestoreDriver.loadImage(it) }) }
             // Allows entrants to rate and review a campsite after completing their reservation.
             composable("Rating/{reservationUID}") { backStackEntry ->
                 val reservationUID = backStackEntry.arguments ?.getString("reservationUID")
@@ -130,12 +132,15 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
             // US 01.04.03: Open the Lotteries Won screen.
             composable("LotteriesWon") {lotteriesWonScreen(firestoreDriver, innerPadding) }
             // Notifications page (US 01.03.01, 01.03.02, 01.10.01, 02.10.02). Written with help from Anthropic, Claude, "Notifications page route", 2026-11-25
+            composable("Profile") { profileScreen(nav_controller, firestoreDriver, innerPadding) }
+            // US 01.04.03: Open the Lotteries Won screen.
+            composable("LotteriesWon") { lotteriesWonScreen(firestoreDriver, innerPadding) }
+            composable("Reservations") { reservationsScreen(nav_controller, firestoreDriver, innerPadding) }
             composable("AdminCampsites") {
                 Box(modifier = Modifier.padding(innerPadding)) {
                     AdminCampsiteScreen(
                         campsites = firestoreDriver.campsites.values.toList(),
                         on_remove = { campsite -> firestoreDriver.deleteCampsite(campsite) },
-                        on_back = { nav_controller.popBackStack() },
                         on_edit = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") }
                     )
                 }
@@ -144,11 +149,11 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                 Box(modifier = Modifier.padding(innerPadding)) {
                     AdminProfileScreen(
                         profiles = firestoreDriver.all_users.values.toList(),
-                        on_remove = { profile -> firestoreDriver.deleteEntrant(profile) },
-                        on_back = { nav_controller.popBackStack() },
-                        on_change_role = { profile, new_role ->
-                            firestoreDriver.updateUserRole(profile, new_role)
-                        }
+                        //on_remove = { profile -> firestoreDriver.deleteEntrant(profile) },
+                        //on_change_role = { profile, new_role ->
+                        //    firestoreDriver.updateUserRole(profile, new_role)
+                        //},
+                        nav_controller = nav_controller
                     )
                 }
             }
@@ -157,18 +162,10 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                     AdminImageScreen(
                         images = listOf("image1.png", "image2.png"),
                         on_remove = { /* TODO */ },
-                        on_back = { nav_controller.popBackStack() }
                     )
                 }
             }
             composable("Notifications") { notificationsScreen(firestoreDriver, innerPadding) }
-            composable("admin") {
-                AdminScreen(
-                    on_manage_campsites = { nav_controller.navigate("campsites") },
-                    on_manage_profiles = { nav_controller.navigate("profiles") },
-                    on_manage_images = { nav_controller.navigate("images") },
-                    )
-            }
             composable("campsites") {
                 AdminCampsiteScreen(
                     campsites = firestoreDriver.campsites.values.toList(), // Pull real data from driver
@@ -176,31 +173,15 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                         // Delete from Firebase
                         firestoreDriver.deleteCampsite(campsite)
                     },
-                    on_back = { nav_controller.popBackStack() },
                     on_edit = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") }
-                )
-            }
-            composable("profiles") {
-                AdminProfileScreen(
-                    profiles = firestoreDriver.all_users.values.toList(), // Pull real data from driver
-                    on_remove = { profile ->
-                        // Delete from Firebase
-                        firestoreDriver.deleteEntrant(profile)
-                    },
-                    on_back = { nav_controller.popBackStack() },
-                    on_change_role = { profile, new_role ->
-                        firestoreDriver.updateUserRole(profile, new_role)
-                    }
                 )
             }
             composable("images") {
                 AdminImageScreen(
                     images = listOf("image1.png", "image2.png"), // Mock images for now
                     on_remove = { /* TODO in second half */ },
-                    on_back = { nav_controller.popBackStack() }
                 )
             }
-
             // The following was written with help from Anthropic, Claude (Claude Code), "Add owner campsite support", 2026-11-05
             // Owner campsite pages (US 02.01.01 - 02.01.04, US 02.03.01)
             composable("OwnerCampsites") {
@@ -214,16 +195,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
             composable("OwnerLotteries") {
                 Box(modifier = Modifier.padding(innerPadding)) {
                     ownerLotteryScreen(nav_controller, firestoreDriver)
-                }
-            }
-            composable("CampsiteDetails/{uid}") { entry ->
-                Box(modifier = Modifier.padding(innerPadding)) {
-                    campsiteDetailsScreen(
-                        nav_controller,
-                        firestoreDriver,
-                        entry.arguments?.getString("uid") ?: "",
-                        innerPadding
-                    )
                 }
             }
             composable(
@@ -254,6 +225,11 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                 Box(modifier = Modifier.padding(innerPadding)) {
                     campsiteDetailsScreen(nav_controller, firestoreDriver, UID, innerPadding)
                 }
+            }
+            composable(route = "ProfileFormScreen/{UID}", arguments = listOf(navArgument("UID") { type = NavType.StringType })
+            ) { uid ->
+                val UID = uid.arguments?.getString("UID") ?: ""
+                ProfileFormScreen(nav_controller, firestoreDriver, innerPadding, UID)
             }
         }
     }
@@ -348,12 +324,14 @@ fun topBar(nav_controller: NavController, current_location: String?) {
         "Search" to "Search",
         "Profile" to "Profile",
         "LotteriesWon" to "Lotteries Won", // Set the screen title
+        "Reservations" to "My Reservations",
         "Notifications" to "Notifications",
         "OwnerCampsites" to "My Campsites",
         "AdminDashboard" to "Admin Dashboard",
         "CampsiteDetails/{uid}" to "Campsite Details",
         "CampsiteDetailScreen/{UID}" to "Campsite Details",
         "CampsiteForm?uid={uid}" to "Campsite Form",
+        "ProfileFormScreen/{UID}" to "Profile Form",
         "" to ""
     )
     CenterAlignedTopAppBar(
@@ -392,10 +370,17 @@ fun topBar(nav_controller: NavController, current_location: String?) {
 }
 
 @Composable
-fun standardButton(clicked: () -> Unit, test_tag: String, button_text: String, icon: ImageVector? = null, button_colour: BUTTON_COLOURS = BUTTON_COLOURS.NORMAL) {
+fun standardButton(
+    clicked: () -> Unit,
+    test_tag: String,
+    button_text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    button_colour: BUTTON_COLOURS = BUTTON_COLOURS.NORMAL
+    ) {
     Button(
         onClick = { clicked() },
-        Modifier.testTag((test_tag)),
+        modifier.testTag((test_tag)),
         colors = button_colour.buttonColour,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
     ) {

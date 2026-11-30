@@ -127,7 +127,7 @@ fun notificationsContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Receive notifications", fontWeight = FontWeight.Bold)
+            Text("Receive Notifications", fontWeight = FontWeight.Bold)
             Switch(
                 checked = switch_on,
                 onCheckedChange = {
@@ -246,7 +246,7 @@ fun SendWaitlistNotificationSection(
             ),
             modifier = Modifier.testTag("send_waitlist_notification_button")
         ) {
-            Text(if (recipients.isEmpty()) "No one to notify" else "Send to waitlist")
+            Text(if (recipients.isEmpty()) "No one to notify" else "Send to Waitlist")
         }
 
         if (result_text.isNotEmpty()) {

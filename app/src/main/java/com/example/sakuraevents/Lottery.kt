@@ -31,11 +31,11 @@ class Lottery(
     val UID: String = "",
     private var capacity: Int = 0,
     private var start_time: String = "",
-    private var end_time: String = ""
+    private var end_time: String = "",
+    private var hasDrawn: Boolean = false
 ) {
     private var winners_list: MutableList<Entrant> = mutableListOf()
     // Keep track of whether the lottery has been drawn.
-    private var hasDrawn = false
     private var _campsites_list: MutableList<Campsite> = mutableListOf()
 
     /** Read-only list of campsites included in this lottery. */
@@ -43,7 +43,31 @@ class Lottery(
 
     /** Read-only list of entrants selected as lottery winners. */
     val winners: List<Entrant> get() = winners_list
+    /**
+     * Returns true if winners have already been drawn for this lottery.
+     */
+    fun isDrawn(): Boolean = hasDrawn
 
+    /**
+     * Checks if today falls inside this lottery's registration window and it has not been drawn yet.
+     *
+     * @param today Current date in "yyyy-MM-dd" format.
+     * @return true if entrants can join or leave the waitlist today.
+     */
+    fun isRegistrationOpen(today: String = todayIsoDate()): Boolean {
+        if (hasDrawn || start_time.isBlank() || end_time.isBlank()) return false
+        return today >= start_time && today <= end_time
+    }
+    /**
+     * Checks if the registration end date has passed (US 02.05.01).
+     *
+     * @param today Current date in "yyyy-MM-dd" format.
+     * @return true if today is after [end_time].
+     */
+    fun hasRegistrationEnded(today: String = todayIsoDate()): Boolean {
+        if (end_time.isBlank()) return false
+        return today > end_time
+    }
     /**
      * Adds a [Campsite] to this lottery event.
      * @param new_campsite The campsite to include.
@@ -102,6 +126,7 @@ class Lottery(
      * Generates a list of winners by pooling the waitlists of all member campsites.
      * @return A list of Entrants that have won the lottery.
      */
+    // Name: Devesh Darji
     // The following function drawWinners() was generated / modified using Google Gemini 3.1 Pro
     // "Can you tell me the logic / boilerplate behind drawWinners() from List<Entrant> please?" 2026-Nov-05
     fun drawWinners(): List<Entrant>{
@@ -110,7 +135,8 @@ class Lottery(
         winners_list.clear()
         // 1. Create a master pool by combining the waiting_list from ALL member campsites.
         // .distinct() ensures an entrant isn't drawn twice if they joined multiple member campsites.
-        val pooledWaitlist = _campsites_list.flatMap { it.waiting_list }.distinct()
+        // Combine waitlists from all member campsites without duplicate users.
+        val pooledWaitlist = _campsites_list.flatMap { it.waiting_list }.distinctBy { it.UID }
         // BASICALLY flatMap iterates through the array of member campsites, extracts the waiting_list
         // from each, and flattens them into one master list.
         // If no one is in the pool, or capacity is 0, return empty
