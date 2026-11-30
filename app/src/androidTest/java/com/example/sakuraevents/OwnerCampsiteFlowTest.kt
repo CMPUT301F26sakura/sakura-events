@@ -47,6 +47,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 
 // Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Fix OwnerCampsiteFlowTest compile errors for inner_padding", 2026-11-28
 /** campsiteDetailsContent needs the Scaffold's inner padding; these tests have no Scaffold, so they pass none. */
@@ -60,50 +63,73 @@ private val NO_PADDING = PaddingValues(0.dp)
  */
 @Composable
 private fun ownerScreensHost(owner: CampsiteOwner) {
-    var page by remember { mutableStateOf("list") }
-    var selected_campsite by remember { mutableStateOf<Campsite?>(null) }
+    val nav_controller = rememberNavController()
 
-    when (page) {
-        "list" -> ownerCampsiteListContent(
-            owner_found = true,
-            campsites = owner.owned_campsites.toList(),
-            show_debug_button = false,
-            on_back = {},
-            on_create_test_owner = {},
-            on_register = { page = "register" },
-            on_campsite_click = { campsite ->
-                selected_campsite = campsite
-                page = "details"
+    // Connect the screens used during testing.
+    NavHost(nav_controller, startDestination = "list") {
+
+        composable("list") {
+            ownerCampsiteListContent(
+                nav_controller,
+                owner.owned_campsites.toList()
+            )
+        }
+
+        // Register a new campsite.
+        composable("CampsiteForm") {
+            campsiteFormContent(
+                campsite = null,
+                is_editing = false,
+                on_back = { nav_controller.popBackStack() },
+                on_save = { values ->
+                    owner.addCampsite(
+                        buildCampsiteFromForm(
+                            "new_${owner.owned_campsites.size}",
+                            values
+                        )
+                    )
+                    nav_controller.popBackStack()
+                    null
+                }
+            )
+        }
+
+        // Display campsite details.
+        composable("CampsiteDetailScreen/{uid}") { entry ->
+            val uid = entry.arguments?.getString("uid")
+            val campsite = owner.owned_campsites.find {
+                it.UID == uid
             }
-        )
-        "register" -> campsiteFormContent(
-            campsite = null,
-            is_editing = false,
-            on_back = { page = "list" },
-            on_save = { values ->
-                owner.addCampsite(buildCampsiteFromForm("new_${owner.owned_campsites.size}", values))
-                page = "list"
-                null
+
+            campsiteDetailsContent(
+                campsite = campsite,
+                on_back = { nav_controller.popBackStack() },
+                on_edit = { nav_controller.navigate("edit/$uid") },
+                inner_padding = NO_PADDING
+            )
+        }
+
+        // Edit an existing campsite.
+        composable("edit/{uid}") { entry ->
+            val uid = entry.arguments?.getString("uid")
+            val campsite = owner.owned_campsites.find {
+                it.UID == uid
             }
-        )
-        "details" -> campsiteDetailsContent(
-            campsite = selected_campsite,
-            on_back = { page = "list" },
-            on_edit = { page = "edit" },
-            inner_padding = NO_PADDING
-        )
-        "edit" -> campsiteFormContent(
-            campsite = selected_campsite,
-            is_editing = true,
-            on_back = { page = "details" },
-            on_save = { values ->
-                applyFormToCampsite(selected_campsite!!, values)
-                page = "details"
-                null
-            }
-        )
+
+            campsiteFormContent(
+                campsite = campsite,
+                is_editing = true,
+                on_back = { nav_controller.popBackStack() },
+                on_save = { values ->
+                    applyFormToCampsite(campsite!!, values)
+                    nav_controller.popBackStack()
+                    null
+                }
+            )
+        }
     }
 }
+
 
 /**
  * Intent tests for the owner campsite screens.
@@ -231,7 +257,7 @@ class OwnerCampsiteFlowTest {
         owner.addCampsite(campsite)
         compose_rule.setContent { ownerScreensHost(owner) }
 
-        compose_rule.onNodeWithTag("campsiteRow_camp1").performClick()
+        compose_rule.onNodeWithTag("Pine Valley").performClick()
         compose_rule.onNodeWithTag("editCampsiteButton").performScrollTo().performClick()
 
         compose_rule.onNodeWithTag("campsiteNameInput").performTextClearance()
@@ -290,7 +316,7 @@ class OwnerCampsiteFlowTest {
     @Test
     fun signingInPageShowsMessage() {
         compose_rule.setContent {
-            signingInContent("My Campsites") {}
+            signingInContent("My Campsites")
         }
 
         compose_rule.onNodeWithTag("signingInText").assertIsDisplayed().assertTextEquals("Signing in…")
