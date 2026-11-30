@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     id("com.android.application")
     id("com.google.gms.google-services")
+    id("org.jetbrains.dokka") version "2.2.0"
 }
 
 android {
