@@ -60,23 +60,6 @@ fun AdminCampsiteScreen(
         else {
             searchScreen(nav_controller, CampsitesList(campsites))
         }
-        /*
-
-        campsites.forEach { campsite ->
-            Text(campsite.getName(), style = MaterialTheme.typography.titleMedium)
-            Text(campsite.getLocation())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { on_edit(campsite) }) {
-                    Text("Edit")
-                }
-                Button(
-                    onClick = { on_remove(campsite) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
-                ) {
-                    Text("Delete")
-                }
-            }
-        }*/
     }
 }
 
@@ -99,7 +82,6 @@ fun AdminProfileScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        //Text("Manage Profiles", style = MaterialTheme.typography.headlineSmall)
         searchScreen(nav_controller,  ProfilesList(profiles))
     }
 }
