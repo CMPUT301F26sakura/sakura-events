@@ -26,6 +26,7 @@ package com.example.sakuraevents
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -46,6 +47,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 
 /**
  * Stands in for FirestoreDriver during tests. Saved lotteries go into the given list instead of
@@ -93,10 +97,14 @@ class OwnerLotteryScreenTest {
     @get:Rule
     val compose_rule = createComposeRule()
 
-    private val camp1 = Campsite(UID = "camp1", name = "Pine Valley", location = "Jasper, AB",
-        description = "", max_occupancy = 6, price = 30.0f)
-    private val camp2 = Campsite(UID = "camp2", name = "Lakeside", location = "Banff, AB",
-        description = "", max_occupancy = 4, price = 45.0f)
+    private val camp1 = Campsite(
+        UID = "camp1", name = "Pine Valley", location = "Jasper, AB",
+        description = "", max_occupancy = 6, price = 30.0f
+    )
+    private val camp2 = Campsite(
+        UID = "camp2", name = "Lakeside", location = "Banff, AB",
+        description = "", max_occupancy = 4, price = 45.0f
+    )
 
     /**
      * Makes a fake lottery with one campsite.
@@ -114,7 +122,13 @@ class OwnerLotteryScreenTest {
     @Test
     fun listShowsOwnersLotteries() {
         val lotteries = mutableStateListOf(makeLottery("1", "2027-05-01", "2027-05-07"))
-        compose_rule.setContent { lotteryScreensHost(lotteries, listOf(camp1, camp2), mutableListOf()) }
+        compose_rule.setContent {
+            lotteryScreensHost(
+                lotteries,
+                listOf(camp1, camp2),
+                mutableListOf()
+            )
+        }
 
         compose_rule.onNodeWithTag("lotteryRow_1").assertIsDisplayed()
         compose_rule.onNodeWithText("Pine Valley").assertIsDisplayed()
@@ -125,7 +139,13 @@ class OwnerLotteryScreenTest {
     /** An owner with no lotteries should see a message instead of an empty list. */
     @Test
     fun emptyListShowsMessage() {
-        compose_rule.setContent { lotteryScreensHost(mutableStateListOf(), listOf(camp1), mutableListOf()) }
+        compose_rule.setContent {
+            lotteryScreensHost(
+                remember { mutableStateListOf<Lottery>() },
+                listOf(camp1),
+                mutableListOf()
+            )
+        }
 
         compose_rule.onNodeWithTag("noLotteriesText").assertIsDisplayed()
     }
@@ -137,7 +157,13 @@ class OwnerLotteryScreenTest {
     @Test
     fun emptyFormHighlightsEachInvalidField() {
         val saves = mutableListOf<Pair<String?, LotteryFormValues>>()
-        compose_rule.setContent { lotteryScreensHost(mutableStateListOf(), listOf(camp1, camp2), saves) }
+        compose_rule.setContent {
+            lotteryScreensHost(
+                remember { mutableStateListOf<Lottery>() },
+                listOf(camp1, camp2),
+                saves
+            )
+        }
 
         compose_rule.onNodeWithTag("createLotteryButton").performClick()
         compose_rule.onNodeWithTag("saveLotteryButton").performScrollTo().performClick()
@@ -155,13 +181,20 @@ class OwnerLotteryScreenTest {
     /** Ticking a campsite after a failed save should clear only the campsite highlight. */
     @Test
     fun fixingAFieldClearsOnlyItsHighlight() {
-        compose_rule.setContent { lotteryScreensHost(mutableStateListOf(), listOf(camp1, camp2), mutableListOf()) }
+        compose_rule.setContent {
+            lotteryScreensHost(
+                remember { mutableStateListOf<Lottery>() },
+                listOf(camp1, camp2),
+                mutableListOf()
+            )
+        }
 
         compose_rule.onNodeWithTag("createLotteryButton").performClick()
         compose_rule.onNodeWithTag("saveLotteryButton").performScrollTo().performClick()
         compose_rule.onNodeWithTag("lotteryCampsiteCheckbox_camp1").performScrollTo().performClick()
 
-        compose_rule.onNodeWithTag("lotteryCampsitesError", useUnmergedTree = true).assertDoesNotExist()
+        compose_rule.onNodeWithTag("lotteryCampsitesError", useUnmergedTree = true)
+            .assertDoesNotExist()
         compose_rule.onNodeWithTag("lotteryStartDateField").assert(is_error)
     }
 
@@ -179,9 +212,13 @@ class OwnerLotteryScreenTest {
         compose_rule.onNodeWithTag("saveLotteryButton").performScrollTo().performClick()
 
         compose_rule.onNodeWithTag("lotteryEndDateField").assert(is_error)
-        compose_rule.onNodeWithText("End date must be after the start date.", useUnmergedTree = true).assertExists()
+        compose_rule.onNodeWithText(
+            "End date must be after the start date.",
+            useUnmergedTree = true
+        ).assertExists()
         compose_rule.onNodeWithTag("lotteryStartDateField").assert(is_not_error)
-        compose_rule.onNodeWithTag("lotteryCampsitesError", useUnmergedTree = true).assertDoesNotExist()
+        compose_rule.onNodeWithTag("lotteryCampsitesError", useUnmergedTree = true)
+            .assertDoesNotExist()
         assertTrue(saves.isEmpty())
     }
 
@@ -238,21 +275,33 @@ class OwnerLotteryScreenTest {
     @Test
     fun myLotteriesButtonOpensLotteries() {
         var opened = false
+
         compose_rule.setContent {
-            ownerCampsiteListContent(
-                owner_found = true,
-                campsites = listOf(camp1),
-                show_debug_button = false,
-                on_back = {},
-                on_create_test_owner = {},
-                on_register = {},
-                on_campsite_click = {},
-                on_my_lotteries = { opened = true }
-            )
+            val nav_controller = rememberNavController()
+
+            // Connect the campsite and lottery pages.
+            NavHost(nav_controller, startDestination = "list") {
+                composable("list") {
+                    ownerCampsiteListContent(
+                        nav_controller,
+                        listOf(camp1)
+                    )
+                }
+
+                composable("OwnerLotteries") {
+                    androidx.compose.runtime.SideEffect {
+                        opened = true
+                    }
+                }
+            }
         }
 
+        // Click the My Lotteries button.
         compose_rule.onNodeWithTag("myLotteriesButton").performClick()
 
-        assertTrue(opened)
+        // Check that the lottery page opened.
+        compose_rule.runOnIdle {
+            assertTrue(opened)
+        }
     }
 }

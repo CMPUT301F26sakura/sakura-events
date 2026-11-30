@@ -24,6 +24,7 @@ package com.example.sakuraevents
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -89,8 +90,7 @@ class AdminTest {
         compose_rule.setContent {
             AdminCampsiteScreen(
                 campsites = listOf(campsite),
-                on_remove = { removed = it.UID == campsite.UID },
-                on_back = {}
+                on_remove = { removed = it.UID == campsite.UID }
             )
         }
 
@@ -116,8 +116,7 @@ class AdminTest {
         compose_rule.setContent {
             AdminProfileScreen(
                 profiles = listOf(entrant),
-                on_remove = { removed = it.UID == entrant.UID },
-                on_back = {}
+                nav_controller = rememberNavController()
             )
         }
 
@@ -144,8 +143,7 @@ class AdminTest {
         compose_rule.setContent {
             AdminImageScreen(
                 images = listOf("Pine Ridge photo"),
-                on_remove = { removed_image = it },
-                on_back = {}
+                on_remove = { removed_image = it }
             )
         }
 
@@ -165,13 +163,9 @@ class AdminTest {
     fun testDashboard() {
         compose_rule.setContent {
             AdminScreen(
-                on_back = {},
-                // Parameter names updated to match AdminScreen with help from Anthropic, Claude, "Fix AdminTest compile errors", 2026-11-25
                 on_manage_campsites = {},
                 on_manage_profiles = {},
-                on_manage_images = {},
-                on_continue_as_entrant = {},
-                on_continue_as_owner = {}
+                on_manage_images = {}
             )
         }
 
