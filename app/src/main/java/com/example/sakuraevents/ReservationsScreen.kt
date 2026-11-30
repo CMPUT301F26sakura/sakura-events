@@ -68,13 +68,43 @@ fun reservationsScreen(
         return
     }
 
+    reservationsContent(
+        nav_controller = nav_controller,
+        user = user,
+        reservations = firestore_driver.reservations.values.toList(),
+        on_cancel = { res, on_done ->
+            firestore_driver.cancelReservation(res)
+                .addOnSuccessListener { on_done(true) }
+                .addOnFailureListener { on_done(false) }
+        },
+        inner_padding = inner_padding
+    )
+}
+
+// Name: Arham Ahmed. Written with help from Anthropic, Claude (Claude Code), "Add tests for screens with no tests", 2026-11-30
+// Split out of reservationsScreen so tests can pass in fake reservations instead of Firestore.
+/**
+ * The Active/Past tabs and reservation cards.
+ *
+ * @param user The signed-in entrant.
+ * @param reservations All loaded reservations; only the user's are shown.
+ * @param on_cancel Cancels a reservation, then calls on_done with true if it worked.
+ */
+@Composable
+fun reservationsContent(
+    nav_controller: NavController,
+    user: Admin,
+    reservations: List<Reservation>,
+    on_cancel: (Reservation, (Boolean) -> Unit) -> Unit,
+    inner_padding: PaddingValues
+) {
     var selected_tab by remember { mutableIntStateOf(0) }
     var reservation_to_cancel by remember { mutableStateOf<Reservation?>(null) }
     var status_message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
     val today = todayIsoDate()
-    val my_reservations = firestore_driver.reservations.values
+    val my_reservations = reservations
         .filter { it.getEntrant().UID == user.UID }
         .sortedByDescending { it.getBeginningDate() }
 
@@ -188,17 +218,11 @@ fun reservationsScreen(
                     enabled = !busy,
                     onClick = {
                         busy = true
-                        firestore_driver.cancelReservation(res)
-                            .addOnSuccessListener {
-                                status_message = "Reservation cancelled."
-                                reservation_to_cancel = null
-                                busy = false
-                            }
-                            .addOnFailureListener {
-                                status_message = "Could not cancel reservation."
-                                reservation_to_cancel = null
-                                busy = false
-                            }
+                        on_cancel(res) { worked ->
+                            status_message = if (worked) "Reservation cancelled." else "Could not cancel reservation."
+                            reservation_to_cancel = null
+                            busy = false
+                        }
                     }
                 ) { Text("Cancel Booking", color = Color.Red) }
             },

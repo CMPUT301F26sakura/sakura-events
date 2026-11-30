@@ -13,39 +13,67 @@ class RatingTest{
     @Test
     fun testEntrantCreation(){
         val entrant = Entrant(
-            uid = "test123",
+            UID = "test123",
             name = "Test User",
             email = "test@example.com",
-            phoneNumber = "7801234567"
+            phone_number = "7801234567"
         )
         assertEquals(0, entrant.reservations.size)
     }
     @Test
     fun testCampsiteCreation(){
-        val campsite = Campsite()
+        // Create a campsite for testing.
+        val campsite = Campsite(
+            name = "Test Campsite",
+            location = "Edmonton",
+            description = "Test description",
+            max_occupancy = 4,
+            price = 25.0f
+        )
 
         assertEquals(0, campsite.ratings.size)
     }
     @Test
     fun testAddRating(){
         val entrant = Entrant(
-            uid = "test123",
+            UID = "test123",
             name = "Test User",
             email = "test@example.com",
-            phoneNumber = "7801234567"
+            phone_number = "7801234567"
         )
+        // Create a test campsite.
+        val campsite = Campsite(
+            name = "Test Campsite",
+            location = "Edmonton",
+            description = "Test description",
+            max_occupancy = 4,
+            price = 25.0f
+        )
+
+// Add a rating.
+        campsite.addRating(entrant, 4.0f)
+
+// Check that the rating was added.
+        assertEquals(1, campsite.ratings.size)
 
     }
     @Test
     fun testAverageRating() {
         val entrant = Entrant(
-            uid = "test123",
+            UID = "test123",
             name = "Test User",
             email = "test@example.com",
-            phoneNumber = "7801234567"
+            phone_number = "7801234567"
         )
 
-        val campsite = Campsite()
+        // Create a test campsite.
+        val campsite = Campsite(
+            name = "Test Campsite",
+            location = "Edmonton",
+            description = "Test description",
+            max_occupancy = 4,
+            price = 25.0f
+        )
 
         campsite.addRating(entrant, 4.0f)
 
