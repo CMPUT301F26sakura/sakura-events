@@ -77,6 +77,19 @@ fun ownerCampsiteListScreen(nav_controller: NavController, firestore_driver: Fir
     //val is_debug_build = (LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     // Look each campsite up by UID so the list always shows the latest loaded values.
     val owned_campsites = firestore_driver.getOwnedCampsites(owner_uid)
+    // Show the owner's campsite list.
+    ownerCampsiteListContent(nav_controller, owned_campsites)
+}
+
+/**
+ * Displays the campsite list without needing Firestore.
+ */
+@Composable
+fun ownerCampsiteListContent(
+    nav_controller: NavController,
+    owned_campsites: List<Campsite>
+) {
+
 
     Column(
         modifier = Modifier

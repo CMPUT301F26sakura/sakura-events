@@ -140,8 +140,7 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                 Box(modifier = Modifier.padding(innerPadding)) {
                     AdminCampsiteScreen(
                         campsites = firestoreDriver.campsites.values.toList(),
-                        on_remove = { campsite -> firestoreDriver.deleteCampsite(campsite) },
-                        on_edit = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") }
+                        nav_controller = nav_controller
                     )
                 }
             }
@@ -149,10 +148,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                 Box(modifier = Modifier.padding(innerPadding)) {
                     AdminProfileScreen(
                         profiles = firestoreDriver.all_users.values.toList(),
-                        //on_remove = { profile -> firestoreDriver.deleteEntrant(profile) },
-                        //on_change_role = { profile, new_role ->
-                        //    firestoreDriver.updateUserRole(profile, new_role)
-                        //},
                         nav_controller = nav_controller
                     )
                 }
@@ -166,16 +161,6 @@ fun mainNavigator(firestoreDriver: FirestoreDriver, modifier: Modifier = Modifie
                 }
             }
             composable("Notifications") { notificationsScreen(firestoreDriver, innerPadding) }
-            composable("campsites") {
-                AdminCampsiteScreen(
-                    campsites = firestoreDriver.campsites.values.toList(), // Pull real data from driver
-                    on_remove = { campsite ->
-                        // Delete from Firebase
-                        firestoreDriver.deleteCampsite(campsite)
-                    },
-                    on_edit = { campsite -> nav_controller.navigate("CampsiteForm?uid=${campsite.UID}") }
-                )
-            }
             composable("images") {
                 AdminImageScreen(
                     images = listOf("image1.png", "image2.png"), // Mock images for now
@@ -332,6 +317,8 @@ fun topBar(nav_controller: NavController, current_location: String?) {
         "CampsiteDetailScreen/{UID}" to "Campsite Details",
         "CampsiteForm?uid={uid}" to "Campsite Form",
         "ProfileFormScreen/{UID}" to "Profile Form",
+        "AdminProfiles" to "Profile Management",
+        "AdminCampsites" to "Campsite Management",
         "" to ""
     )
     CenterAlignedTopAppBar(
